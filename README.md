@@ -53,6 +53,13 @@ The name is a beloved double entendre:
   - Runs in rich 24-bit truecolor VGA Dark Blue (`#000088`), matching the classic Borland IDE blue screen.
   - Allows live adjustments of colors (`bgcolor`, `wframecolor`, `buttoncolor`, `framecolor`, `tilecolor`) and `charsize`, complete with color swatches and live window preview.
   - Real-time terminal resize adaptation with direct ANSI cursor control.
+- **Screenshot Utility (`pacalshot`):**
+  - Lightweight screenshot companion utility installed to `/usr/bin/pacalshot`.
+  - Automatically selects available capture backends (`maim`, `scrot`, or ImageMagick `import`) and integrates with `xclip` and `notify-send`.
+  - Modes and parameters:
+    - `pacalshot` (or `pacalshot --file`): Interactively captures a selected screen area to `~/Pictures/Screenshots/shot_YYYYMMDD_HHMMSS.png`, sends a desktop notification with thumbnail, and copies the `@[/path/to/shot.png]` markdown/prompt link to the clipboard.
+    - `pacalshot --clip`: Interactively captures a selected screen area directly to the X11 clipboard as raw `image/png` without saving a file (matches classic `Shift + Print`).
+    - `pacalshot --full`: Captures the entire display, saving it to disk and copying image data to the clipboard.
 
 ---
 
@@ -70,8 +77,9 @@ The name is a beloved double entendre:
 | `Win + C` | **Cascade** all active windows (current desktop) |
 | `Win + E` | **Tile** top 4 active windows (current desktop) |
 | `Win + L` | **Lock screen** (invokes `i3lock` / desktop locker) |
-| `Shift + Print` | Area screenshot to file and copies `@[/path]` reference via `pacalshot` |
-| `Win + Shift + S` | Area screenshot to file and copies `@[/path]` reference via `pacalshot` |
+| `Print` | Fullscreen screenshot directly to clipboard (`image/png`, i3 style) |
+| `Shift + Print` | Area screenshot directly to clipboard (`image/png`, i3 style) |
+| `Win + Shift + S` / `Win + Print` | Area screenshot to file (`~/Pictures/Screenshots`) & copy `@[/path]` reference |
 | `Win + Arrows` | Move focus directionally (closest window in direction) |
 | `Ctrl + Alt + Left/Right` | Switch to previous / next virtual desktop |
 | `Alt + P` | Open **Pacal** / Applications menu |

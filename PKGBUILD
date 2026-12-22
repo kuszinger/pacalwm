@@ -1,6 +1,6 @@
 # Maintainer: Robert Kuszinger <kuszinger@gmail.com>
 pkgname=pacalwm
-pkgver=0.01beta
+pkgver=0.12b
 pkgrel=1
 pkgdesc="Retro Turbo Pascal / Turbo Vision X11 Window Manager"
 arch=('x86_64')

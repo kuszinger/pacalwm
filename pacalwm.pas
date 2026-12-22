@@ -1797,7 +1797,7 @@ begin
   DrawTextStr(AboutWin, MenuGC, 25, 18, ']');
 
   // Title bar text
-  DrawCentered(18, 'Pacal WM', VGA_YELLOW);
+  DrawCentered(18, 'Pacal WM v0.12b', VGA_YELLOW);
 
   // Separator below title
   XSetForeground(Dpy, MenuGC, VGA_CYAN);
@@ -2445,9 +2445,16 @@ begin
     XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_1 + (i - 1)), Mod4Mask or ShiftMask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   end;
 
-  // PrintScreen shortcuts: Shift + PrintScreen and Win + Shift + S
+  // PrintScreen shortcuts:
+  // Print (Fullscreen to clipboard)
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Print), 0, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Print), Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  // Shift + Print (Area selection to clipboard)
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Print), ShiftMask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Print), ShiftMask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  // Win + Shift + S or Win + Print (Area screenshot to file and @[/path] to clipboard)
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Print), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Print), Mod4Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_s), Mod4Mask or ShiftMask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_s), Mod4Mask or ShiftMask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
 
@@ -2808,14 +2815,29 @@ begin
               if idx <= NumDesktops then
                 SwitchDesktop(idx);
             end
-            else if ((ks = XK_Print) and ((Ev.xkey.state and ShiftMask) <> 0)) or
+            else if (ks = XK_Print) and ((Ev.xkey.state and (ShiftMask or Mod4Mask)) = ShiftMask) then
+            begin
+              // Shift+Print: Area selection directly to X11 clipboard (image/png) as in i3
+              if FileExists('/usr/bin/pacalshot') then
+                SpawnCmd('pacalshot --clip')
+              else if FileExists(ExtractFilePath(ParamStr(0)) + 'pacalshot') then
+                SpawnCmd(ExtractFilePath(ParamStr(0)) + 'pacalshot --clip')
+              else
+                SpawnCmd('maim -s | xclip -selection clipboard -target image/png');
+            end
+            else if (ks = XK_Print) and ((Ev.xkey.state and (ShiftMask or Mod4Mask)) = 0) then
+            begin
+              // Print: Fullscreen directly to X11 clipboard as in i3
+              SpawnCmd('maim | xclip -selection clipboard -target image/png');
+            end
+            else if ((ks = XK_Print) and ((Ev.xkey.state and Mod4Mask) <> 0)) or
                     ((ks = XK_s) and ((Ev.xkey.state and (Mod4Mask or ShiftMask)) = (Mod4Mask or ShiftMask))) then
             begin
-              // Invoke pacalshot: checks pacalshot in PATH/tpwm, user script, or maim directly
+              // Win+Shift+S or Win+Print: Area screenshot to file in ~/Pictures/Screenshots and copy @[/path]
               if FileExists('/usr/bin/pacalshot') then
-                SpawnCmd('pacalshot')
+                SpawnCmd('pacalshot --file')
               else if FileExists(ExtractFilePath(ParamStr(0)) + 'pacalshot') then
-                SpawnCmd(ExtractFilePath(ParamStr(0)) + 'pacalshot')
+                SpawnCmd(ExtractFilePath(ParamStr(0)) + 'pacalshot --file')
               else if FileExists(GetEnvironmentVariable('HOME') + '/scripts/screenshot-for-agy.sh') then
                 SpawnCmd(GetEnvironmentVariable('HOME') + '/scripts/screenshot-for-agy.sh')
               else
