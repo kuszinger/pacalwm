@@ -2,7 +2,7 @@
 
 ![Pacal WM in Action - Tiling Mode with Settings and Midnight Commander](screenshots/pacalwmshot_2.png)
 
-**Pacal WM** is a lightweight, retro X11 window manager written in Free Pascal. It pays homage to the legendary Borland Turbo Pascal 7.0 / Turbo Vision text-mode desktop environments and early PC text-mode windowing systems (such as `twin` and Midnight Commander). Rather than confining retro aesthetics to a terminal emulator, Pacal WM brings authentic 16-color VGA palettes, character-cell-aligned geometry, double-line window frames, text-mode drop shadows, desktop icon tiles for minimized applications, and keyboard-hotkey-driven menus directly to X11.
+**Pacal WM** is a lightweight, retro X11 window manager written in Free Pascal. It pays homage to the legendary Borland Turbo Pascal 7.0 / Turbo Vision text-mode desktop environments and early PC text-mode windowing systems under DOS. Rather than confining retro aesthetics to a terminal emulator, Pacal WM brings authentic 16-color VGA palettes, character-cell-aligned geometry, double-line window frames, text-mode drop shadows, desktop icon tiles for minimized applications, and keyboard-hotkey-driven menus directly to X11.
 
 The philosophy behind Pacal WM is simplicity, nostalgia, and directness: fast native compilation with Free Pascal, zero bloated widget toolkit dependencies, and an unapologetically classic DOS/VGA text-mode user interface where every window feels like a Borland IDE dialog and every menu feels instantly familiar to anyone who grew up with PC computing in the late 80s and 90s.
 
