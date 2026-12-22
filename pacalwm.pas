@@ -57,7 +57,7 @@ const
   );
 
 type
-  TMenuAction = (maExec, maSubmenu, maTile, maCascade, maMinimizeAll, maRestoreAll, maTerm, maCloseWin, maNextWin, maSettings, maReloadConfig, maExit, maSep, maNoop);
+  TMenuAction = (maExec, maSubmenu, maTile, maCascade, maMinimizeAll, maRestoreAll, maTerm, maCloseWin, maNextWin, maSettings, maReloadConfig, maHelpUrl, maAbout, maExit, maSep, maNoop);
 
   TMenuItem = record
     LabelStr: string;
@@ -109,6 +109,9 @@ var
   TileRandom: Boolean = False;
 
   TopBarWin: TWindow;
+  ActiveMenuTag: Integer = 0; // 0=none, 1=Pacal, 2=Window, 3=Help
+  AboutWin: TWindow = 0;
+  AboutOpen: Boolean = False;
   InfoX: Integer = 100;
   VolX: Integer = 100;
   VolEnd: Integer = 190;
@@ -701,7 +704,7 @@ begin
   XDrawLine(Dpy, TopBarWin, MenuGC, 0, CharH - 1, ScrW, CharH - 1);
 
   // PACAL menu trigger (Twin style: P in Red, acal in Black)
-  if MenuOpen and not MainMenu.IsSubmenu and (MainMenu.X <= 20) then
+  if MenuOpen and (ActiveMenuTag = 1) then
   begin
     XSetForeground(Dpy, MenuGC, VGA_BLUE);
     XFillRectangle(Dpy, TopBarWin, MenuGC, 6, 2, 58, CharH - 4);
@@ -719,7 +722,7 @@ begin
   end;
 
   // WINDOW menu trigger (W in Red, indow in Black)
-  if MenuOpen and not MainMenu.IsSubmenu and (MainMenu.X > 20) then
+  if MenuOpen and (ActiveMenuTag = 2) then
   begin
     XSetForeground(Dpy, MenuGC, VGA_BLUE);
     XFillRectangle(Dpy, TopBarWin, MenuGC, 68, 2, 68, CharH - 4);
@@ -734,6 +737,24 @@ begin
     DrawTextStr(TopBarWin, MenuGC, 74, 16, 'W');
     XSetForeground(Dpy, MenuGC, VGA_BLACK);
     DrawTextStr(TopBarWin, MenuGC, 74 + CharW, 16, 'indow');
+  end;
+
+  // HELP menu trigger (H in Red, elp in Black)
+  if MenuOpen and (ActiveMenuTag = 3) then
+  begin
+    XSetForeground(Dpy, MenuGC, VGA_BLUE);
+    XFillRectangle(Dpy, TopBarWin, MenuGC, 140, 2, 50, CharH - 4);
+    XSetForeground(Dpy, MenuGC, VGA_YELLOW);
+    DrawTextStr(TopBarWin, MenuGC, 146, 16, 'H');
+    XSetForeground(Dpy, MenuGC, VGA_WHITE);
+    DrawTextStr(TopBarWin, MenuGC, 146 + CharW, 16, 'elp');
+  end
+  else
+  begin
+    XSetForeground(Dpy, MenuGC, VGA_RED);
+    DrawTextStr(TopBarWin, MenuGC, 146, 16, 'H');
+    XSetForeground(Dpy, MenuGC, VGA_BLACK);
+    DrawTextStr(TopBarWin, MenuGC, 146 + CharW, 16, 'elp');
   end;
 
   // Volume
@@ -774,7 +795,7 @@ begin
   infoStr := volBar + ' | NET:' + netStr + ' | MEM:' + memOut + batStr + ' | ' + FormatDateTime('yyyy-mm-dd hh:nn', Now) + ' ';
   textW := Length(infoStr) * 9;
   InfoX := ScrW - textW - 8;
-  if InfoX < 172 then InfoX := 172;
+  if InfoX < 210 then InfoX := 210;
   VolX := InfoX;
   VolEnd := InfoX + 10 * 9;
   NetX := VolEnd + 18;
@@ -789,6 +810,7 @@ procedure CloseMenus;
 // Dismisses active popup menus and submenus, destroying their X11 windows and clearing open flags.
 // Redraws the top status bar to return menu triggers to normal unselected state.
 begin
+  ActiveMenuTag := 0;
   if SubMenuOpen then
   begin
     XDestroyWindow(Dpy, SubMenu.Win);
@@ -1107,6 +1129,7 @@ var
   i, maxLen, len, calcW: Integer;
 begin
   CloseMenus;
+  ActiveMenuTag := 2;
   MainMenu.RowH := 22;
   SetLength(MainMenu.Items, 8);
   MainMenu.Items[0].LabelStr := 'Tile';          MainMenu.Items[0].ShortcutStr := 'Shift+F5'; MainMenu.Items[0].Action := maTile;        MainMenu.Items[0].HotkeyPos := 1;
@@ -1156,6 +1179,7 @@ var
   i, n, maxLen, len, calcW: Integer;
 begin
   CloseMenus;
+  ActiveMenuTag := 1;
   BuildXdgMenu;
   MainMenu.RowH := 22;
   n := Length(CatNames);
@@ -1194,6 +1218,156 @@ begin
   calcW := (maxLen + 4) * CharW + 24;
   if calcW < 240 then calcW := 240;
   if calcW > ScrW - 20 then calcW := ScrW - 20;
+  MainMenu.W := calcW;
+
+  MainMenu.H := Length(MainMenu.Items) * MainMenu.RowH + 18;
+  if x + MainMenu.W > ScrW - 2 then x := ScrW - MainMenu.W - 2;
+  if y + MainMenu.H > ScrH - 2 then y := ScrH - MainMenu.H - 2;
+  if x < 0 then x := 0;
+  if y < 0 then y := 0;
+  MainMenu.X := x;
+  MainMenu.Y := y;
+  MainMenu.Hover := -1;
+  MainMenu.IsSubmenu := False;
+  MainMenu.Win := XCreateSimpleWindow(Dpy, Root, x, y, MainMenu.W, MainMenu.H, 0, 0, VGA_BLUE);
+  XSelectInput(Dpy, MainMenu.Win, ExposureMask or ButtonPressMask or PointerMotionMask);
+  XMapWindow(Dpy, MainMenu.Win);
+  XRaiseWindow(Dpy, MainMenu.Win);
+  MenuOpen := True;
+  RedrawTopBar;
+  RedrawPopup(MainMenu);
+end;
+
+procedure CloseAbout;
+// Dismisses the About tribute dialog if currently displayed.
+begin
+  if AboutOpen then
+  begin
+    XDestroyWindow(Dpy, AboutWin);
+    AboutOpen := False;
+  end;
+end;
+
+procedure RedrawAbout;
+// Renders the retro Turbo Vision / Borland style About dialog with double borders, drop shadow, and centered text.
+var
+  bw, bh: Integer;
+
+  procedure DrawCentered(y: Integer; const s: string; col: culong);
+  var
+    cx: Integer;
+  begin
+    cx := (bw - Length(s) * CharW) div 2;
+    if cx < 10 then cx := 10;
+    XSetForeground(Dpy, MenuGC, col);
+    DrawTextStr(AboutWin, MenuGC, cx, y, s);
+  end;
+
+begin
+  if not AboutOpen then Exit;
+  bw := 480 - 8;
+  bh := 270 - 8;
+
+  // Drop shadow
+  XSetForeground(Dpy, MenuGC, VGA_DARK_GRAY);
+  XFillRectangle(Dpy, AboutWin, MenuGC, 8, bh, bw, 8);
+  XFillRectangle(Dpy, AboutWin, MenuGC, bw, 8, 8, bh);
+
+  // Dialog body
+  XSetForeground(Dpy, MenuGC, VGA_BLUE);
+  XFillRectangle(Dpy, AboutWin, MenuGC, 0, 0, bw, bh);
+
+  // Double border
+  XSetForeground(Dpy, MenuGC, VGA_WHITE);
+  XDrawRectangle(Dpy, AboutWin, MenuGC, 2, 2, bw - 5, bh - 5);
+  XDrawRectangle(Dpy, AboutWin, MenuGC, 4, 4, bw - 9, bh - 9);
+
+  // Close gadget [■] in top-left
+  XSetForeground(Dpy, MenuGC, VGA_WHITE);
+  DrawTextStr(AboutWin, MenuGC, 10, 18, '[');
+  XSetForeground(Dpy, MenuGC, VGA_YELLOW);
+  XFillRectangle(Dpy, AboutWin, MenuGC, 18, 10, 6, 7);
+  XSetForeground(Dpy, MenuGC, VGA_WHITE);
+  DrawTextStr(AboutWin, MenuGC, 25, 18, ']');
+
+  // Title bar text
+  DrawCentered(18, 'Pacal WM', VGA_YELLOW);
+
+  // Separator below title
+  XSetForeground(Dpy, MenuGC, VGA_CYAN);
+  XDrawLine(Dpy, AboutWin, MenuGC, 6, 26, bw - 7, 26);
+
+  // Subtitle
+  DrawCentered(52, 'a Turbo Vision tribute', VGA_CYAN);
+
+  // Separator
+  XSetForeground(Dpy, MenuGC, VGA_DARK_GRAY);
+  XDrawLine(Dpy, AboutWin, MenuGC, 20, 68, bw - 21, 68);
+
+  // Info lines
+  DrawCentered(96, '2026-2026', VGA_WHITE);
+  DrawCentered(122, 'Released under the MIT License', VGA_WHITE);
+  DrawCentered(148, 'https://github.com/kuszinger/pacalwm', VGA_GREEN);
+  DrawCentered(174, 'Built on: Free Pascal 3.2.2 & libX11 (x86_64)', VGA_GRAY);
+
+  // Separator
+  XSetForeground(Dpy, MenuGC, VGA_DARK_GRAY);
+  XDrawLine(Dpy, AboutWin, MenuGC, 20, 194, bw - 21, 194);
+
+  // [ OK ] Button with drop shadow
+  XSetForeground(Dpy, MenuGC, VGA_BLACK);
+  XFillRectangle(Dpy, AboutWin, MenuGC, (bw - 100) div 2 + 3, bh - 32 + 3, 100, 22);
+  XSetForeground(Dpy, MenuGC, VGA_CYAN);
+  XFillRectangle(Dpy, AboutWin, MenuGC, (bw - 100) div 2, bh - 32, 100, 22);
+  XSetForeground(Dpy, MenuGC, VGA_BLACK);
+  DrawTextStr(AboutWin, MenuGC, (bw - 100) div 2 + 18, bh - 16, '[  OK  ]');
+end;
+
+procedure ShowAboutDialog;
+// Displays the retro Borland / Turbo Vision tribute modal dialog centered on the screen.
+var
+  w, h, x, y: Integer;
+begin
+  CloseAbout;
+  w := 480;
+  h := 270;
+  x := (ScrW - w) div 2;
+  y := (ScrH - h) div 2;
+  if x < 0 then x := 0;
+  if y < 0 then y := 0;
+
+  AboutWin := XCreateSimpleWindow(Dpy, Root, x, y, w, h, 0, 0, VGA_BLUE);
+  XSelectInput(Dpy, AboutWin, ExposureMask or ButtonPressMask or KeyPressMask);
+  XMapWindow(Dpy, AboutWin);
+  XRaiseWindow(Dpy, AboutWin);
+  AboutOpen := True;
+  RedrawAbout;
+end;
+
+procedure OpenHelpMenu(x, y: Integer);
+// Displays the Help menu: Help... (opens GitHub repository) and About... (displays tribute popup dialog).
+// Computes dynamic width to accommodate item labels.
+var
+  i, maxLen, len, calcW: Integer;
+begin
+  CloseMenus;
+  ActiveMenuTag := 3;
+  MainMenu.RowH := 22;
+  SetLength(MainMenu.Items, 3);
+  MainMenu.Items[0].LabelStr := 'Help...';   MainMenu.Items[0].ShortcutStr := ''; MainMenu.Items[0].Action := maHelpUrl; MainMenu.Items[0].HotkeyPos := 1;
+  MainMenu.Items[1].LabelStr := '------------';                                    MainMenu.Items[1].Action := maSep;
+  MainMenu.Items[2].LabelStr := 'About...';  MainMenu.Items[2].ShortcutStr := ''; MainMenu.Items[2].Action := maAbout;   MainMenu.Items[2].HotkeyPos := 1;
+
+  maxLen := 12;
+  for i := 0 to High(MainMenu.Items) do
+  begin
+    len := Length(MainMenu.Items[i].LabelStr);
+    if MainMenu.Items[i].ShortcutStr <> '' then
+      len := len + Length(MainMenu.Items[i].ShortcutStr) + 4;
+    if len > maxLen then maxLen := len;
+  end;
+  calcW := (maxLen + 4) * CharW + 24;
+  if calcW < 180 then calcW := 180;
   MainMenu.W := calcW;
 
   MainMenu.H := Length(MainMenu.Items) * MainMenu.RowH + 18;
@@ -1606,6 +1780,16 @@ begin
         CloseMenus;
         ReloadConfiguration;
       end;
+    maHelpUrl:
+      begin
+        CloseMenus;
+        SpawnCmd('xdg-open https://github.com/kuszinger/pacalwm');
+      end;
+    maAbout:
+      begin
+        CloseMenus;
+        ShowAboutDialog;
+      end;
     maExit: ShutdownWM;
   end;
 end;
@@ -1677,6 +1861,7 @@ begin
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_BackSpace), ControlMask or Mod1Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_p), Mod1Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_w), Mod1Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_h), Mod1Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Escape), 0, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_F4), ShiftMask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_F5), ShiftMask, Root, 1, GrabModeAsync, GrabModeAsync);
@@ -1791,6 +1976,7 @@ begin
           if Ev.xexpose.count = 0 then
           begin
             if Ev.xexpose.window = TopBarWin then RedrawTopBar
+            else if AboutOpen and (Ev.xexpose.window = AboutWin) then RedrawAbout
             else if SubMenuOpen and (Ev.xexpose.window = SubMenu.Win) then RedrawPopup(SubMenu)
             else if MenuOpen and (Ev.xexpose.window = MainMenu.Win) then RedrawPopup(MainMenu)
             else
@@ -1816,28 +2002,35 @@ begin
           end;
         ButtonPress:
           begin
-            idx := FindByClient(Ev.xbutton.window);
-            if idx >= 0 then
+            if AboutOpen then
             begin
-              FocusFrame(idx);
-              XAllowEvents(Dpy, ReplayPointer, CurrentTime);
+              CloseAbout;
             end
-            else if Ev.xbutton.window = TopBarWin then
+            else
             begin
-              if (Ev.xbutton.button = 4) and (Ev.xbutton.x >= VolX) and (Ev.xbutton.x <= VolEnd) then
+              idx := FindByClient(Ev.xbutton.window);
+              if idx >= 0 then
               begin
-                RunCapture('pactl set-sink-volume @DEFAULT_SINK@ +5% 2>/dev/null');
-                RedrawTopBar;
+                FocusFrame(idx);
+                XAllowEvents(Dpy, ReplayPointer, CurrentTime);
               end
-              else if (Ev.xbutton.button = 5) and (Ev.xbutton.x >= VolX) and (Ev.xbutton.x <= VolEnd) then
+              else if Ev.xbutton.window = TopBarWin then
               begin
-                RunCapture('pactl set-sink-volume @DEFAULT_SINK@ -5% 2>/dev/null');
-                RedrawTopBar;
+                if (Ev.xbutton.button = 4) and (Ev.xbutton.x >= VolX) and (Ev.xbutton.x <= VolEnd) then
+                begin
+                  RunCapture('pactl set-sink-volume @DEFAULT_SINK@ +5% 2>/dev/null');
+                  RedrawTopBar;
+                end
+                else if (Ev.xbutton.button = 5) and (Ev.xbutton.x >= VolX) and (Ev.xbutton.x <= VolEnd) then
+                begin
+                  RunCapture('pactl set-sink-volume @DEFAULT_SINK@ -5% 2>/dev/null');
+                  RedrawTopBar;
+                end
+                else if Ev.xbutton.x < 66 then OpenMainMenu(8, CharH)
+                else if (Ev.xbutton.x >= 66) and (Ev.xbutton.x < 138) then OpenWindowMenu(68, CharH)
+                else if (Ev.xbutton.x >= 138) and (Ev.xbutton.x < 196) then OpenHelpMenu(140, CharH)
+                else if (Ev.xbutton.x >= NetX) and (Ev.xbutton.x <= NetEnd) then OpenNetMenu;
               end
-              else if Ev.xbutton.x < 66 then OpenMainMenu(8, CharH)
-              else if (Ev.xbutton.x >= 66) and (Ev.xbutton.x < 144) then OpenWindowMenu(68, CharH)
-              else if (Ev.xbutton.x >= NetX) and (Ev.xbutton.x <= NetEnd) then OpenNetMenu;
-            end
             else if SubMenuOpen and (Ev.xbutton.window = SubMenu.Win) then
               HandleMenuClick(SubMenu, Ev.xbutton.y)
             else if MenuOpen and (Ev.xbutton.window = MainMenu.Win) then
@@ -1897,6 +2090,7 @@ begin
               end;
             end;
           end;
+          end;
         MotionNotify:
           begin
             if SubMenuOpen and (Ev.xmotion.window = SubMenu.Win) then
@@ -1943,7 +2137,12 @@ begin
         KeyPress:
           begin
             ks := XKeycodeToKeysym(Dpy, Ev.xkey.keycode, 0);
-            if (ks = XK_BackSpace) and ((Ev.xkey.state and (ControlMask or Mod1Mask)) = (ControlMask or Mod1Mask)) then
+            if AboutOpen then
+            begin
+              if (ks = XK_Return) or (ks = XK_Escape) or (ks = XK_space) then
+                CloseAbout;
+            end
+            else if (ks = XK_BackSpace) and ((Ev.xkey.state and (ControlMask or Mod1Mask)) = (ControlMask or Mod1Mask)) then
               ShutdownWM
             else if ks = XK_Escape then
             begin
@@ -1957,6 +2156,8 @@ begin
               OpenMainMenu(8, CharH)
             else if (ks = XK_w) and ((Ev.xkey.state and Mod1Mask) <> 0) then
               OpenWindowMenu(68, CharH)
+            else if (ks = XK_h) and ((Ev.xkey.state and Mod1Mask) <> 0) then
+              OpenHelpMenu(140, CharH)
             else if (ks = XK_Return) and ((Ev.xkey.state and Mod1Mask) <> 0) then
               SpawnCmd('alacritty')
             else if (ks = XK_F4) and ((Ev.xkey.state and Mod1Mask) <> 0) and (FocusedIdx >= 0) then

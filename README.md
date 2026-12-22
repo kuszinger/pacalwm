@@ -62,6 +62,7 @@ The name is a beloved double entendre:
 | `Shift + F5` | **Tile** top 4 active windows |
 | `Alt + P` | Open **Pacal** / Applications menu |
 | `Alt + W` | Open **Window** management menu |
+| `Alt + H` | Open **Help** menu |
 | `Escape` | Dismiss active menu |
 | `Ctrl + Alt + Backspace` | Exit Pacal WM |
 
