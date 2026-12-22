@@ -12,7 +12,7 @@ The philosophy behind Pacal WM is simplicity, nostalgia, and directness: fast na
 
 The name is a beloved double entendre:
 1. **Pascal:** The Free Pascal and Borland Turbo Pascal heritage that powers the codebase and defines its design language.
-2. **Pacal (Hungarian):** In Hungarian, *pacal* refers to tripe (as in the iconic, hearty comfort dish *pacalpörkölt* being a kind of tripe stew). Among Hungarian developers, referring to the Pascal programming language as "pacal" has long been a fond, quintessential programmer pun.
+2. **Pacal (Hungarian):** In Hungarian, *pacal* refers to tripe (as in the iconic, hearty comfort dish *pacalpörkölt* being a kind of tripe stew). Among Hungarian developers, referring to the Pascal programming language as "pacal" has long been a fond, quintessential programmer pun. Say it like 'pah-tsahl', IPA: /ˈpɒt͡sɒl/.
 
 ---
 
