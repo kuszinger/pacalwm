@@ -56,7 +56,7 @@ const
   );
 
 type
-  TMenuAction = (maExec, maSubmenu, maTile, maCascade, maMinimizeAll, maRestoreAll, maTerm, maCloseWin, maNextWin, maSettings, maReloadConfig, maHelpUrl, maAbout, maExit, maFocusWin, maSep, maNoop);
+  TMenuAction = (maExec, maSubmenu, maTile, maCascade, maMinimizeAll, maRestoreAll, maTerm, maCloseWin, maNextWin, maSettings, maReloadConfig, maHelpUrl, maAbout, maExit, maFocusWin, maLockScreen, maSep, maNoop);
 
   TMenuItem = record
     LabelStr: string;
@@ -1534,12 +1534,26 @@ begin
 
   // Add Pacal submenu (with Twin/Turbo shortcuts)
   cIdx := GetCatIdx('Pacal');
-  SetLength(CatApps[cIdx], 5);
-  CatApps[cIdx][0].LabelStr := 'Terminal';       CatApps[cIdx][0].ShortcutStr := 'Alt+Enter';   CatApps[cIdx][0].Action := maTerm;     CatApps[cIdx][0].HotkeyPos := 1;
-  CatApps[cIdx][1].LabelStr := 'Close Window';   CatApps[cIdx][1].ShortcutStr := 'Win+Shift+Q'; CatApps[cIdx][1].Action := maCloseWin; CatApps[cIdx][1].HotkeyPos := 1;
-  CatApps[cIdx][2].LabelStr := 'Next Window';    CatApps[cIdx][2].ShortcutStr := 'Alt+Tab';     CatApps[cIdx][2].Action := maNextWin;  CatApps[cIdx][2].HotkeyPos := 1;
+  SetLength(CatApps[cIdx], 7);
+  CatApps[cIdx][0].LabelStr := 'Terminal';       CatApps[cIdx][0].ShortcutStr := 'Alt+Enter';   CatApps[cIdx][0].Action := maTerm;       CatApps[cIdx][0].HotkeyPos := 1;
+  CatApps[cIdx][1].LabelStr := 'Close Window';   CatApps[cIdx][1].ShortcutStr := 'Win+Shift+Q'; CatApps[cIdx][1].Action := maCloseWin;   CatApps[cIdx][1].HotkeyPos := 1;
+  CatApps[cIdx][2].LabelStr := 'Next Window';    CatApps[cIdx][2].ShortcutStr := 'Alt+Tab';     CatApps[cIdx][2].Action := maNextWin;    CatApps[cIdx][2].HotkeyPos := 1;
   CatApps[cIdx][3].LabelStr := '------------';   CatApps[cIdx][3].Action := maSep;
-  CatApps[cIdx][4].LabelStr := 'Exit PacalWM';   CatApps[cIdx][4].ShortcutStr := 'Ctrl+Alt+BS'; CatApps[cIdx][4].Action := maExit;    CatApps[cIdx][4].HotkeyPos := 2;
+  CatApps[cIdx][4].LabelStr := 'Lock screen';    CatApps[cIdx][4].ShortcutStr := 'Win+L';       CatApps[cIdx][4].Action := maLockScreen; CatApps[cIdx][4].HotkeyPos := 1;
+  CatApps[cIdx][5].LabelStr := '------------';   CatApps[cIdx][5].Action := maSep;
+  CatApps[cIdx][6].LabelStr := 'Exit PacalWM';   CatApps[cIdx][6].ShortcutStr := 'Ctrl+Alt+BS'; CatApps[cIdx][6].Action := maExit;      CatApps[cIdx][6].HotkeyPos := 2;
+end;
+
+procedure LockScreen;
+// Invokes the first available screen locker daemon, preferring i3lock, then KDE/GNOME/XFCE lockers.
+begin
+  SpawnCmd('if command -v i3lock >/dev/null 2>&1; then i3lock --color 000000; ' +
+           'elif command -v qdbus >/dev/null 2>&1; then qdbus org.freedesktop.ScreenSaver /ScreenSaver Lock; ' +
+           'elif command -v loginctl >/dev/null 2>&1; then loginctl lock-session; ' +
+           'elif command -v xflock4 >/dev/null 2>&1; then xflock4; ' +
+           'elif command -v gnome-screensaver-command >/dev/null 2>&1; then gnome-screensaver-command -l; ' +
+           'elif command -v slock >/dev/null 2>&1; then slock; ' +
+           'elif command -v xscreensaver-command >/dev/null 2>&1; then xscreensaver-command -lock; fi &');
 end;
 
 procedure MoveFocusedToDesktop(dest: Integer);
@@ -1597,7 +1611,11 @@ begin
   if winCount > 0 then
   begin
     MainMenu.Items[baseCount].LabelStr := '------------';
+    MainMenu.Items[baseCount].CmdStr := '';
+    MainMenu.Items[baseCount].ShortcutStr := '';
     MainMenu.Items[baseCount].Action := maSep;
+    MainMenu.Items[baseCount].SubIdx := 0;
+    MainMenu.Items[baseCount].HotkeyPos := 0;
 
     for i := 0 to winCount - 1 do
     begin
@@ -1609,6 +1627,8 @@ begin
         wTitle := wTitle + ' (min)';
 
       MainMenu.Items[curIdx].LabelStr := deskTag + wTitle;
+      MainMenu.Items[curIdx].CmdStr := '';
+      MainMenu.Items[curIdx].ShortcutStr := '';
       MainMenu.Items[curIdx].Action := maFocusWin;
       MainMenu.Items[curIdx].SubIdx := i; // Target frame index
       MainMenu.Items[curIdx].HotkeyPos := 0;
@@ -1663,17 +1683,29 @@ begin
     for i := 0 to n - 3 do
     begin
       MainMenu.Items[i].LabelStr := CatNames[i];
+      MainMenu.Items[i].CmdStr := '';
+      MainMenu.Items[i].ShortcutStr := '';
       MainMenu.Items[i].Action := maSubmenu;
       MainMenu.Items[i].SubIdx := i;
       MainMenu.Items[i].HotkeyPos := 1;
     end;
     MainMenu.Items[n - 2].LabelStr := '------------';
+    MainMenu.Items[n - 2].CmdStr := '';
+    MainMenu.Items[n - 2].ShortcutStr := '';
     MainMenu.Items[n - 2].Action := maSep;
+    MainMenu.Items[n - 2].SubIdx := 0;
+    MainMenu.Items[n - 2].HotkeyPos := 0;
+
     MainMenu.Items[n - 1].LabelStr := 'Window';
+    MainMenu.Items[n - 1].CmdStr := '';
+    MainMenu.Items[n - 1].ShortcutStr := '';
     MainMenu.Items[n - 1].Action := maSubmenu;
     MainMenu.Items[n - 1].SubIdx := n - 2;
     MainMenu.Items[n - 1].HotkeyPos := 1;
+
     MainMenu.Items[n].LabelStr := 'Pacal';
+    MainMenu.Items[n].CmdStr := '';
+    MainMenu.Items[n].ShortcutStr := '';
     MainMenu.Items[n].Action := maSubmenu;
     MainMenu.Items[n].SubIdx := n - 1;
     MainMenu.Items[n].HotkeyPos := 1;
@@ -1880,13 +1912,26 @@ begin
     SetLength(SubMenu.Items, 2 + sl.Count);
     SubMenu.Items[0].LabelStr := 'Configure...';
     SubMenu.Items[0].CmdStr := 'alacritty -e nmtui';
+    SubMenu.Items[0].ShortcutStr := '';
     SubMenu.Items[0].Action := maExec;
+    SubMenu.Items[0].SubIdx := 0;
+    SubMenu.Items[0].HotkeyPos := 1;
+
     SubMenu.Items[1].LabelStr := '------------------';
+    SubMenu.Items[1].CmdStr := '';
+    SubMenu.Items[1].ShortcutStr := '';
     SubMenu.Items[1].Action := maSep;
+    SubMenu.Items[1].SubIdx := 0;
+    SubMenu.Items[1].HotkeyPos := 0;
+
     for i := 0 to sl.Count - 1 do
     begin
       SubMenu.Items[2 + i].LabelStr := ToAsciiSafe(sl[i]);
+      SubMenu.Items[2 + i].CmdStr := '';
+      SubMenu.Items[2 + i].ShortcutStr := '';
       SubMenu.Items[2 + i].Action := maNoop;
+      SubMenu.Items[2 + i].SubIdx := 0;
+      SubMenu.Items[2 + i].HotkeyPos := 0;
     end;
   finally
     sl.Free;
@@ -2264,6 +2309,11 @@ begin
         CloseMenus;
         ShowAboutDialog;
       end;
+    maLockScreen:
+      begin
+        CloseMenus;
+        LockScreen;
+      end;
     maFocusWin:
       begin
         CloseMenus;
@@ -2412,6 +2462,10 @@ begin
   // Win + E (Tile windows)
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_e), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_e), Mod4Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+
+  // Win + L (Lock screen)
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_l), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_l), Mod4Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
 
   TopBarWin := XCreateSimpleWindow(Dpy, Root, 0, 0, ScrW, CharH, 0, 0, VGA_GRAY);
   XSelectInput(Dpy, TopBarWin, ExposureMask or ButtonPressMask or SubstructureNotifyMask);
@@ -2735,6 +2789,8 @@ begin
               DoCascade
             else if (ks = XK_e) and ((Ev.xkey.state and Mod4Mask) <> 0) then
               DoTile
+            else if (ks = XK_l) and ((Ev.xkey.state and Mod4Mask) <> 0) then
+              LockScreen
             else if (ks = XK_d) and ((Ev.xkey.state and Mod4Mask) <> 0) then
             begin
               CloseMenus;

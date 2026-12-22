@@ -69,6 +69,7 @@ The name is a beloved double entendre:
 | `Win + D` | Open Applications launcher popup in center of screen |
 | `Win + C` | **Cascade** all active windows (current desktop) |
 | `Win + E` | **Tile** top 4 active windows (current desktop) |
+| `Win + L` | **Lock screen** (invokes `i3lock` / desktop locker) |
 | `Shift + Print` | Capture region screenshot to clipboard / `~/scripts/screenshot-for-agy.sh` |
 | `Win + Shift + S` | Capture region screenshot to clipboard / `~/scripts/screenshot-for-agy.sh` |
 | `Win + Arrows` | Move focus directionally (closest window in direction) |
