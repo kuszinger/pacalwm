@@ -109,6 +109,9 @@ var
   TileRandom: Boolean = False;
 
   TopBarWin: TWindow;
+  FontAscent: Integer = 16;
+  FontW: Integer = 10;
+  TextBaseY: Integer = 16;
   ActiveMenuTag: Integer = 0; // 0=none, 1=Pacal, 2=Window, 3=Help
   AboutWin: TWindow = 0;
   AboutOpen: Boolean = False;
@@ -238,18 +241,78 @@ begin
 end;
 
 function ToAsciiSafe(const s: string): string;
-// Filters non-printable and extended characters from window titles.
-// Ensures safe string rendering using classic fixed-width bitmap X11 fonts.
+// Converts incoming UTF-8 text for display with 8-bit X11 bitmap fonts (ISO-8859-1).
+// Preserves authentic Latin-1 accented characters (á, é, í, ó, ö, ú, ü, Á, É, Í, Ó, Ö, Ú, Ü, etc.)
+// by translating their 2-byte UTF-8 encodings into standard single-byte Latin-1 codes.
+// For characters outside Latin-1 (such as double-acute ő, ű), maps them cleanly to Latin-1 counterparts (ö, ü).
 var
-  i: Integer;
-  c: Char;
+  i, len: Integer;
+  b, b2: Byte;
+  u: Word;
 begin
   Result := '';
-  for i := 1 to Length(s) do
+  i := 1;
+  len := Length(s);
+  while i <= len do
   begin
-    c := s[i];
-    if (Ord(c) >= 32) and (Ord(c) <= 126) then
-      Result := Result + c;
+    b := Byte(s[i]);
+    if b < 128 then
+    begin
+      if (b >= 32) and (b <= 126) then
+        Result := Result + Char(b);
+      Inc(i);
+    end
+    else if ((b and $E0) = $C0) and (i < len) then
+    begin
+      b2 := Byte(s[i + 1]);
+      u := ((Word(b and $1F) shl 6) or Word(b2 and $3F));
+      case u of
+        // Characters directly available in ISO-8859-1 (160..255)
+        160..255:
+          Result := Result + Char(Byte(u));
+
+        // Hungarian double-acute: ő ($0151 = 337) -> ö (246), ű ($0171 = 369) -> ü (252)
+        337: Result := Result + Char(246); // ő -> ö
+        369: Result := Result + Char(252); // ű -> ü
+        336: Result := Result + Char(214); // Ő -> Ö
+        368: Result := Result + Char(220); // Ű -> Ü
+
+        // Other common Latin extended characters mapped to Latin-1
+        256, 258, 260: Result := Result + Char(193); // Ā, Ă, Ą -> Á
+        257, 259, 261: Result := Result + Char(225); // ā, ă, ą -> á
+        262, 264, 268: Result := Result + Char(199); // Ć, Ĉ, Č -> Ç
+        263, 265, 269: Result := Result + Char(231); // ć, ĉ, č -> ç
+        270, 272:      Result := Result + 'D';
+        271, 273:      Result := Result + 'd';
+        274, 276, 278, 280, 282: Result := Result + Char(201); // Ē, Ĕ, Ė, Ę, Ě -> É
+        275, 277, 279, 281, 283: Result := Result + Char(233); // ē, ĕ, ė, ę, ě -> é
+        304:           Result := Result + Char(205); // İ -> Í
+        305:           Result := Result + 'i';       // ı -> i
+        321:           Result := Result + 'L';       // Ł -> L
+        322:           Result := Result + 'l';       // ł -> l
+        323, 325, 327: Result := Result + Char(209); // Ń, Ņ, Ň -> Ñ
+        324, 326, 328: Result := Result + Char(241); // ń, ņ, ň -> ñ
+        332, 334:      Result := Result + Char(211); // Ō, Ŏ -> Ó
+        333, 335:      Result := Result + Char(243); // ō, ŏ -> ó
+        340, 342, 344: Result := Result + 'R';       // Ŕ, Ŗ, Ř -> R
+        341, 343, 345: Result := Result + 'r';       // ŕ, ŗ, ř -> r
+        346, 348, 350, 352: Result := Result + 'S'; // Ś, Ŝ, Ş, Š -> S
+        347, 349, 351, 353: Result := Result + 's'; // ś, ŝ, ş, š -> s
+        354, 356, 358: Result := Result + 'T';       // Ţ, Ť, Ŧ -> T
+        355, 357, 359: Result := Result + 't';       // ţ, ť, ŧ -> t
+        360, 362, 364, 366: Result := Result + Char(218); // Ū, Ŭ, Ů, Ű -> Ú
+        361, 363, 365, 367: Result := Result + Char(250); // ū, ŭ, ů, ű -> ú
+        377, 379, 381: Result := Result + 'Z';       // Ź, Ż, Ž -> Z
+        378, 380, 382: Result := Result + 'z';       // ź, ż, ž -> z
+      else
+        Result := Result + '?';
+      end;
+      Inc(i, 2);
+    end
+    else
+    begin
+      Inc(i);
+    end;
   end;
 end;
 
@@ -1011,11 +1074,11 @@ begin
 end;
 
 procedure RedrawTopBar;
-// Draws the top status bar: Pacal and Window menus with red hotkeys, volume meter, network, memory, battery, and clock.
+// Draws the top status bar: Pacal and Window menus with red hotkeys, volume meter, network, memory, battery, clock, and system tray.
 // Inverts the active menu button when open to reflect Turbo Vision menu bar styling.
 var
   volOut, memOut, netStr, batStr, infoStr, volBar: string;
-  pct, steps, i, textW: Integer;
+  pct, steps, i, textW, curTrayX, iconSz, trayTotalW: Integer;
   sl: TStringList;
 begin
   XSetForeground(Dpy, MenuGC, VGA_GRAY);
@@ -1030,16 +1093,16 @@ begin
     XSetForeground(Dpy, MenuGC, VGA_BLUE);
     XFillRectangle(Dpy, TopBarWin, MenuGC, 6, 2, 58, CharH - 4);
     XSetForeground(Dpy, MenuGC, VGA_YELLOW);
-    DrawTextStr(TopBarWin, MenuGC, 12, 16, 'P');
+    DrawTextStr(TopBarWin, MenuGC, 12, TextBaseY, 'P');
     XSetForeground(Dpy, MenuGC, VGA_WHITE);
-    DrawTextStr(TopBarWin, MenuGC, 12 + CharW, 16, 'acal');
+    DrawTextStr(TopBarWin, MenuGC, 12 + FontW, TextBaseY, 'acal');
   end
   else
   begin
     XSetForeground(Dpy, MenuGC, VGA_RED);
-    DrawTextStr(TopBarWin, MenuGC, 12, 16, 'P');
+    DrawTextStr(TopBarWin, MenuGC, 12, TextBaseY, 'P');
     XSetForeground(Dpy, MenuGC, VGA_BLACK);
-    DrawTextStr(TopBarWin, MenuGC, 12 + CharW, 16, 'acal');
+    DrawTextStr(TopBarWin, MenuGC, 12 + FontW, TextBaseY, 'acal');
   end;
 
   // WINDOW menu trigger (W in Red, indow in Black)
@@ -1048,16 +1111,16 @@ begin
     XSetForeground(Dpy, MenuGC, VGA_BLUE);
     XFillRectangle(Dpy, TopBarWin, MenuGC, 68, 2, 68, CharH - 4);
     XSetForeground(Dpy, MenuGC, VGA_YELLOW);
-    DrawTextStr(TopBarWin, MenuGC, 74, 16, 'W');
+    DrawTextStr(TopBarWin, MenuGC, 74, TextBaseY, 'W');
     XSetForeground(Dpy, MenuGC, VGA_WHITE);
-    DrawTextStr(TopBarWin, MenuGC, 74 + CharW, 16, 'indow');
+    DrawTextStr(TopBarWin, MenuGC, 74 + FontW, TextBaseY, 'indow');
   end
   else
   begin
     XSetForeground(Dpy, MenuGC, VGA_RED);
-    DrawTextStr(TopBarWin, MenuGC, 74, 16, 'W');
+    DrawTextStr(TopBarWin, MenuGC, 74, TextBaseY, 'W');
     XSetForeground(Dpy, MenuGC, VGA_BLACK);
-    DrawTextStr(TopBarWin, MenuGC, 74 + CharW, 16, 'indow');
+    DrawTextStr(TopBarWin, MenuGC, 74 + FontW, TextBaseY, 'indow');
   end;
 
   // HELP menu trigger (H in Red, elp in Black)
@@ -1066,16 +1129,16 @@ begin
     XSetForeground(Dpy, MenuGC, VGA_BLUE);
     XFillRectangle(Dpy, TopBarWin, MenuGC, 140, 2, 50, CharH - 4);
     XSetForeground(Dpy, MenuGC, VGA_YELLOW);
-    DrawTextStr(TopBarWin, MenuGC, 146, 16, 'H');
+    DrawTextStr(TopBarWin, MenuGC, 146, TextBaseY, 'H');
     XSetForeground(Dpy, MenuGC, VGA_WHITE);
-    DrawTextStr(TopBarWin, MenuGC, 146 + CharW, 16, 'elp');
+    DrawTextStr(TopBarWin, MenuGC, 146 + FontW, TextBaseY, 'elp');
   end
   else
   begin
     XSetForeground(Dpy, MenuGC, VGA_RED);
-    DrawTextStr(TopBarWin, MenuGC, 146, 16, 'H');
+    DrawTextStr(TopBarWin, MenuGC, 146, TextBaseY, 'H');
     XSetForeground(Dpy, MenuGC, VGA_BLACK);
-    DrawTextStr(TopBarWin, MenuGC, 146 + CharW, 16, 'elp');
+    DrawTextStr(TopBarWin, MenuGC, 146 + FontW, TextBaseY, 'elp');
   end;
 
   // Volume
@@ -1114,11 +1177,28 @@ begin
   if batStr <> '' then batStr := ' BAT:' + batStr + '%';
 
   infoStr := volBar + ' | NET:' + netStr + ' | MEM:' + memOut + batStr + ' | ' + FormatDateTime('yyyy-mm-dd hh:nn', Now) + ' ';
-  textW := Length(infoStr) * 9;
-  InfoX := ScrW - textW - 8;
-  if InfoX < 210 then InfoX := 210;
+  textW := Length(infoStr) * FontW;
+
+  // Systray icons positioned at the very right edge of the top bar
+  iconSz := CharH - 4;
+  trayTotalW := 0;
+  if Length(TrayIcons) > 0 then
+    trayTotalW := Length(TrayIcons) * (iconSz + 4) + 6;
+
+  TrayX := ScrW - trayTotalW;
+  curTrayX := TrayX;
+  for i := 0 to High(TrayIcons) do
+  begin
+    XMoveResizeWindow(Dpy, TrayIcons[i], curTrayX, 2, iconSz, iconSz);
+    XMapWindow(Dpy, TrayIcons[i]);
+    curTrayX := curTrayX + iconSz + 4;
+  end;
+
+  // System stats placed immediately to the left of the systray
+  InfoX := ScrW - trayTotalW - textW - 8;
+  if InfoX < 340 then InfoX := 340;
   VolX := InfoX;
-  VolEnd := InfoX + 10 * 9;
+  VolEnd := InfoX + 10 * FontW;
   NetX := VolEnd + 18;
   NetEnd := NetX + 80;
 
@@ -1129,32 +1209,20 @@ begin
     if i = CurrentDesktop then
     begin
       XSetForeground(Dpy, MenuGC, VGA_BLUE);
-      XFillRectangle(Dpy, TopBarWin, MenuGC, DskX + (i - 1) * 28, 2, 24, CharH - 4);
+      XFillRectangle(Dpy, TopBarWin, MenuGC, DskX + (i - 1) * 36, 2, 32, CharH - 4);
       XSetForeground(Dpy, MenuGC, VGA_YELLOW);
-      DrawTextStr(TopBarWin, MenuGC, DskX + (i - 1) * 28 + 4, 16, '[' + IntToStr(i) + ']');
+      DrawTextStr(TopBarWin, MenuGC, DskX + (i - 1) * 36 + 2, TextBaseY, '[' + IntToStr(i) + ']');
     end
     else
     begin
       XSetForeground(Dpy, MenuGC, VGA_DARK_GRAY);
-      DrawTextStr(TopBarWin, MenuGC, DskX + (i - 1) * 28 + 4, 16, ' ' + IntToStr(i) + ' ');
+      DrawTextStr(TopBarWin, MenuGC, DskX + (i - 1) * 36 + 2, TextBaseY, ' ' + IntToStr(i) + ' ');
     end;
   end;
-  DskEnd := DskX + NumDesktops * 28;
-
-  // Tray Icons
-  TrayX := DskEnd + 10;
-  for i := 0 to High(TrayIcons) do
-  begin
-    if TrayX + (CharH - 4) < InfoX - 6 then
-    begin
-      XMoveResizeWindow(Dpy, TrayIcons[i], TrayX, 2, CharH - 4, CharH - 4);
-      XMapWindow(Dpy, TrayIcons[i]);
-      TrayX := TrayX + (CharH - 4) + 4;
-    end;
-  end;
+  DskEnd := DskX + NumDesktops * 36;
 
   XSetForeground(Dpy, MenuGC, VGA_BLACK);
-  DrawTextStr(TopBarWin, MenuGC, InfoX, 16, infoStr);
+  DrawTextStr(TopBarWin, MenuGC, InfoX, TextBaseY, infoStr);
   XRaiseWindow(Dpy, TopBarWin);
 end;
 
@@ -1763,7 +1831,7 @@ begin
     SubMenu.Items[1].Action := maSep;
     for i := 0 to sl.Count - 1 do
     begin
-      SubMenu.Items[2 + i].LabelStr := sl[i];
+      SubMenu.Items[2 + i].LabelStr := ToAsciiSafe(sl[i]);
       SubMenu.Items[2 + i].Action := maNoop;
     end;
   finally
@@ -2152,7 +2220,7 @@ var
   Fds: TFDSet;
   Tv: TTimeVal;
   LastTick: TDateTime;
-  cx, cy, idx, nx, ny, nw, nh, dx, dy: Integer;
+  cx, cy, idx, nx, ny, nw, nh, dx, dy, i: Integer;
   attr: TXWindowAttributes;
   ks: TKeySym;
 begin
@@ -2196,15 +2264,34 @@ begin
   XClearWindow(Dpy, Root);
   XSelectInput(Dpy, Root, SubstructureRedirectMask or SubstructureNotifyMask or ButtonPressMask or KeyPressMask);
 
-  FontInfo := XLoadQueryFont(Dpy, '9x15');
+  FontInfo := nil;
+  // Attempt to load standard fixed-width bitmap font matching configured CharH
+  if CharH >= 22 then
+    FontInfo := XLoadQueryFont(Dpy, '-*-fixed-medium-r-*-*-20-*-*-*-*-*-*');
+  if (FontInfo = nil) and (CharH >= 20) then
+    FontInfo := XLoadQueryFont(Dpy, '10x20');
+  if (FontInfo = nil) and (CharH >= 18) then
+    FontInfo := XLoadQueryFont(Dpy, '-*-fixed-medium-r-*-*-18-*-*-*-*-*-*');
+  if FontInfo = nil then FontInfo := XLoadQueryFont(Dpy, '9x15');
   if FontInfo = nil then FontInfo := XLoadQueryFont(Dpy, '8x16');
   if FontInfo = nil then FontInfo := XLoadQueryFont(Dpy, 'fixed');
   MainGC := XCreateGC(Dpy, Root, 0, nil);
   MenuGC := XCreateGC(Dpy, Root, 0, nil);
   if FontInfo <> nil then
   begin
+    FontAscent := FontInfo^.ascent;
+    FontW := FontInfo^.max_bounds.width;
+    if FontW < 6 then FontW := 8;
+    TextBaseY := (CharH + FontAscent - FontInfo^.descent) div 2;
+    if TextBaseY < FontAscent then TextBaseY := FontAscent;
     XSetFont(Dpy, MainGC, FontInfo^.fid);
     XSetFont(Dpy, MenuGC, FontInfo^.fid);
+  end
+  else
+  begin
+    FontAscent := 14;
+    FontW := 9;
+    TextBaseY := 16;
   end;
 
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Return), Mod1Mask, Root, 1, GrabModeAsync, GrabModeAsync);
@@ -2229,6 +2316,25 @@ begin
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Right), ControlMask or Mod1Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Left), ControlMask or Mod1Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Right), ControlMask or Mod1Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+
+  // Win + 1..9 (Jump to workspace 1..9)
+  for i := 1 to 9 do
+  begin
+    XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_1 + (i - 1)), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+    XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_1 + (i - 1)), Mod4Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  end;
+
+  // Win + D (Launch applications menu centered)
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_d), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_d), Mod4Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+
+  // Win + C (Cascade windows)
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_c), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_c), Mod4Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+
+  // Win + E (Tile windows)
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_e), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_e), Mod4Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
 
   TopBarWin := XCreateSimpleWindow(Dpy, Root, 0, 0, ScrW, CharH, 0, 0, VGA_GRAY);
   XSelectInput(Dpy, TopBarWin, ExposureMask or ButtonPressMask or SubstructureNotifyMask);
@@ -2418,7 +2524,7 @@ begin
                 else if (Ev.xbutton.x >= 66) and (Ev.xbutton.x < 138) then OpenWindowMenu(68, CharH)
                 else if (Ev.xbutton.x >= 138) and (Ev.xbutton.x < 196) then OpenHelpMenu(140, CharH)
                 else if (Ev.xbutton.x >= DskX) and (Ev.xbutton.x < DskEnd) then
-                  SwitchDesktop(1 + (Ev.xbutton.x - DskX) div 28)
+                  SwitchDesktop(1 + (Ev.xbutton.x - DskX) div 36)
                 else if (Ev.xbutton.x >= NetX) and (Ev.xbutton.x <= NetEnd) then OpenNetMenu;
               end
             else if SubMenuOpen and (Ev.xbutton.window = SubMenu.Win) then
@@ -2552,6 +2658,21 @@ begin
               DoCascade
             else if (ks = XK_F5) and ((Ev.xkey.state and ShiftMask) <> 0) then
               DoTile
+            else if (ks = XK_c) and ((Ev.xkey.state and Mod4Mask) <> 0) then
+              DoCascade
+            else if (ks = XK_e) and ((Ev.xkey.state and Mod4Mask) <> 0) then
+              DoTile
+            else if (ks = XK_d) and ((Ev.xkey.state and Mod4Mask) <> 0) then
+            begin
+              CloseMenus;
+              OpenMainMenu((ScrW - 320) div 2, (ScrH - 360) div 2);
+            end
+            else if (ks >= XK_1) and (ks <= XK_9) and ((Ev.xkey.state and Mod4Mask) <> 0) then
+            begin
+              idx := 1 + (ks - XK_1);
+              if idx <= NumDesktops then
+                SwitchDesktop(idx);
+            end
             else if (ks = XK_Left) and ((Ev.xkey.state and Mod4Mask) <> 0) then
               NavigateFocus(ndLeft)
             else if (ks = XK_Right) and ((Ev.xkey.state and Mod4Mask) <> 0) then
