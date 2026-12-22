@@ -46,8 +46,11 @@ The name is a beloved double entendre:
   - Automatically wraps command-line tools (`Terminal=true`, such as `htop`, `vim`, `ranger`) inside the default terminal emulator (`alacritty`).
   - Dynamic menu width calculation with safety ellipsis truncation (`...`) preventing text overruns.
   - **UTF-8 Diacritics & Latin-1 Fallback:** Classic X11 bitmap fonts index 8-bit glyph tables via single-byte strings (`ISO-8859-1`). Modern desktop systems emit multi-byte UTF-8 sequences for international characters across all languages. Pacal WM directly preserves standard Latin-1 accented characters (`á, é, í, ó, ö, ú, ü`, `Á, É, Í, Ó, Ö, Ú, Ü`, etc.) and maps extended characters (such as double-acute `ő, ű` → `ö, ü` and Eastern European diacritics) to clean visual equivalents.
+ 
   > [!NOTE]
   > This UTF-8 / Latin-1 handling applies **strictly and exclusively to Pacal WM's own internal UI text elements** (window titlebars, top bar status, menus, and tribute dialogs). It does **not** modify system locale, environment variables, or application rendering: all your applications (browsers, terminals, text editors, office suites) run with full native UTF-8 support and your system's language settings untouched! A genuine retro desktop touch.
+
+
 - **Built-in TUI Configuration Utility (`pacalcfg`):**
   - Standalone character-mode settings program written in Free Pascal.
   - Runs in rich 24-bit truecolor VGA Dark Blue (`#000088`), matching the classic Borland IDE blue screen.
