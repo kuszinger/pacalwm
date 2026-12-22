@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Works only from source dir following build. Xephyr must be installed!
 set -e
 Xephyr :4 -screen 1870x1170 &
 XEPHYR_PID=$!
