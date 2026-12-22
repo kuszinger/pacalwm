@@ -175,4 +175,8 @@ You can visually edit these parameters at any time by selecting **Window -> Sett
 
 Pacal WM is released under the [MIT License](LICENSE).
 
-Copyright (c) 2026 Robert Kuszinger. Contains AI-assisted coding.
+## To be done
+- Alt + dynamic shortcuts to navigate "system menus", create them dynamically for app menus
+- Opening windows stretching over right and bottom edges needs to be resized
+
+Copyright (c) 2026 Controbutors. Contains AI-assisted coding.
