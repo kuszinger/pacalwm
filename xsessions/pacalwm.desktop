@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=Pacal WM
-Comment=Retro Turbo Pascal / Turbo Vision X11 Window Manager
+Comment=Retro Turbo Pascal / Turbo Vision tribute X11 Window Manager
 Exec=pacalwm-session
 TryExec=pacalwm
 Type=XSession
