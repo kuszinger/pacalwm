@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # pacalshot - Retro lightweight screenshot tool for Pacal WM
 #
+# MIT license rules
+#
 # Usage:
 #   pacalshot               # Area selection to clipboard & file, copies @[/path] for agy/notes
 #   pacalshot --clip        # Area selection to clipboard (image/png) directly
