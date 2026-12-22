@@ -46,11 +46,10 @@ const
   TILE_H         = 116;
   TILE_GAP       = 6;
 
-  DARK_NORMAL_VGA: array[0..6] of culong = (
+  DARK_NORMAL_VGA: array[0..5] of culong = (
     $000000, // Black
     $0000AA, // Dark Blue
     $00AA00, // Dark Green
-    $00AAAA, // Cyan
     $AA0000, // Red
     $AA00AA, // Magenta
     $AA5500  // Brown
@@ -87,6 +86,7 @@ type
     Minimized: Boolean;
     SavedX, SavedY, SavedW, SavedH: Integer;
     TileBg: culong;
+    Desktop: Integer;
   end;
 
 var
@@ -112,6 +112,13 @@ var
   ActiveMenuTag: Integer = 0; // 0=none, 1=Pacal, 2=Window, 3=Help
   AboutWin: TWindow = 0;
   AboutOpen: Boolean = False;
+  NumDesktops: Integer = 4;
+  CurrentDesktop: Integer = 1;
+  DskX: Integer = 202;
+  DskEnd: Integer = 314;
+  TrayIcons: array of TWindow;
+  TrayAtom, TrayOpcodeAtom, ManagerAtom: TAtom;
+  TrayX: Integer = 400;
   InfoX: Integer = 100;
   VolX: Integer = 100;
   VolEnd: Integer = 190;
@@ -136,6 +143,9 @@ var
 
   LastClickTime: culong = 0;
   LastClickWin: TWindow = 0;
+
+procedure CloseMenus; forward;
+procedure RedrawTopBar; forward;
 
 function GetRandomTileBg: culong;
 // Selects a random dark or normal VGA background color for minimized desktop tiles.
@@ -309,6 +319,12 @@ begin
           TileRandom := False;
           TileColor := VgaColorByName(V, VGA_BLUE);
         end;
+      end
+      else if K = 'desktops' then
+      begin
+        NumDesktops := StrToIntDef(V, 4);
+        if NumDesktops < 1 then NumDesktops := 1;
+        if NumDesktops > 8 then NumDesktops := 8;
       end;
     end;
   finally
@@ -464,16 +480,27 @@ end;
 
 procedure RedrawFrame(idx: Integer);
 // Renders the classic Turbo Vision double-line frame, title, close [■], minimize [v], and maximize [^] buttons.
-// Active windows are rendered in WFrameColor; inactive windows are rendered in cyan/dark gray.
+// Top border lines align through the vertical center of the titlebar character cell, matching DOS text-mode frames.
 var
   attr: TXWindowAttributes;
-  fw, fh, minX, maxX, tx, textW: Integer;
+  fw, fh, minX, maxX, tx, textW, topY1, topY2, rightBtnEnd: Integer;
   focused: Boolean;
   bg, fg, btnFg: culong;
   lbl, sym: string;
+
+  procedure DrawHLine(x1, x2: Integer);
+  begin
+    if x2 > x1 then
+    begin
+      XDrawLine(Dpy, Frames[idx].FrameWin, MainGC, x1, topY1, x2, topY1);
+      if focused then
+        XDrawLine(Dpy, Frames[idx].FrameWin, MainGC, x1, topY2, x2, topY2);
+    end;
+  end;
+
 begin
   if (idx < 0) or (idx > High(Frames)) then Exit;
-  if Frames[idx].Minimized then Exit;
+  if Frames[idx].Minimized or (Frames[idx].Desktop <> CurrentDesktop) then Exit;
   if XGetWindowAttributes(Dpy, Frames[idx].FrameWin, @attr) = 0 then Exit;
   fw := attr.width;
   fh := attr.height;
@@ -492,6 +519,9 @@ begin
     btnFg := VGA_DARK_GRAY;
   end;
 
+  topY1 := 10;
+  topY2 := 12;
+
   XSetForeground(Dpy, MainGC, bg);
   // Fill titlebar and outer border strips only, preserving client window contents without flashing
   XFillRectangle(Dpy, Frames[idx].FrameWin, MainGC, 0, 0, fw, TitleH);
@@ -499,14 +529,41 @@ begin
   XFillRectangle(Dpy, Frames[idx].FrameWin, MainGC, fw - BORDER_SIDE, TitleH, BORDER_SIDE, fh - TitleH);
   XFillRectangle(Dpy, Frames[idx].FrameWin, MainGC, 0, fh - BORDER_BOTTOM, fw, BORDER_BOTTOM);
 
+  // Geometry coordinates for buttons and title
+  minX := fw - 66;
+  maxX := fw - 38;
+  rightBtnEnd := maxX + 28;
+
+  lbl := ' ' + Copy(Frames[idx].Title, 1, 34) + ' ';
+  textW := Length(lbl) * 9;
+  tx := (fw - textW) div 2;
+  if tx < 42 then tx := 42;
+  if tx + textW > minX - 4 then tx := minX - textW - 4;
+
   XSetForeground(Dpy, MainGC, fg);
-  XDrawRectangle(Dpy, Frames[idx].FrameWin, MainGC, 2, 2, fw - 5, fh - 5);
+
+  // Outer border lines: sides, bottom, and centered top line segments
+  XDrawLine(Dpy, Frames[idx].FrameWin, MainGC, 2, topY1, 2, fh - 4);
+  XDrawLine(Dpy, Frames[idx].FrameWin, MainGC, 2, fh - 4, fw - 3, fh - 4);
+  XDrawLine(Dpy, Frames[idx].FrameWin, MainGC, fw - 3, topY1, fw - 3, fh - 4);
+
+  // Top border segments running through the vertical center of the titlebar
+  DrawHLine(2, 10);
+  DrawHLine(38, tx);
+  DrawHLine(tx + textW, minX - 2);
+  DrawHLine(rightBtnEnd + 2, fw - 3);
+
+  // Inner border lines when focused (double frame)
   if focused then
-    XDrawRectangle(Dpy, Frames[idx].FrameWin, MainGC, 4, 4, fw - 9, fh - 9);
+  begin
+    XDrawLine(Dpy, Frames[idx].FrameWin, MainGC, 4, topY2, 4, fh - 6);
+    XDrawLine(Dpy, Frames[idx].FrameWin, MainGC, 4, fh - 6, fw - 5, fh - 6);
+    XDrawLine(Dpy, Frames[idx].FrameWin, MainGC, fw - 5, topY2, fw - 5, fh - 6);
+  end;
 
   // Close [■]
   XSetForeground(Dpy, MainGC, bg);
-  XFillRectangle(Dpy, Frames[idx].FrameWin, MainGC, 10, 0, 26, TitleH);
+  XFillRectangle(Dpy, Frames[idx].FrameWin, MainGC, 10, 0, 28, TitleH);
   XSetForeground(Dpy, MainGC, fg);
   DrawTextStr(Frames[idx].FrameWin, MainGC, 12, 15, '[');
   XSetForeground(Dpy, MainGC, btnFg);
@@ -515,23 +572,17 @@ begin
   DrawTextStr(Frames[idx].FrameWin, MainGC, 27, 15, ']');
 
   // Minimize [v] and Maximize [^]
-  minX := fw - 66;
-  maxX := fw - 38;
   XSetForeground(Dpy, MainGC, bg);
-  XFillRectangle(Dpy, Frames[idx].FrameWin, MainGC, minX, 0, 58, TitleH);
+  XFillRectangle(Dpy, Frames[idx].FrameWin, MainGC, minX - 2, 0, rightBtnEnd - minX + 4, TitleH);
   XSetForeground(Dpy, MainGC, fg);
-  DrawTextStr(Frames[idx].FrameWin, MainGC, minX + 2, 15, '[ ]');
-  DrawTextStr(Frames[idx].FrameWin, MainGC, maxX + 2, 15, '[ ]');
+  DrawTextStr(Frames[idx].FrameWin, MainGC, minX, 15, '[ ]');
+  DrawTextStr(Frames[idx].FrameWin, MainGC, maxX, 15, '[ ]');
   XSetForeground(Dpy, MainGC, btnFg);
-  DrawTextStr(Frames[idx].FrameWin, MainGC, minX + 11, 15, 'v');
+  DrawTextStr(Frames[idx].FrameWin, MainGC, minX + 9, 15, 'v');
   if Frames[idx].Maximized then sym := '=' else sym := '^';
-  DrawTextStr(Frames[idx].FrameWin, MainGC, maxX + 11, 15, sym);
+  DrawTextStr(Frames[idx].FrameWin, MainGC, maxX + 9, 15, sym);
 
   // Centered title
-  lbl := ' ' + Copy(Frames[idx].Title, 1, 34) + ' ';
-  textW := Length(lbl) * 9;
-  tx := (fw - textW) div 2;
-  if tx < 42 then tx := 42;
   XSetForeground(Dpy, MainGC, bg);
   XFillRectangle(Dpy, Frames[idx].FrameWin, MainGC, tx, 0, textW, TitleH);
   XSetForeground(Dpy, MainGC, fg);
@@ -568,7 +619,7 @@ begin
   count := 0;
   for i := 0 to High(Frames) do
   begin
-    if Frames[i].Minimized and (Frames[i].TileWin <> 0) then
+    if Frames[i].Minimized and (Frames[i].TileWin <> 0) and (Frames[i].Desktop = CurrentDesktop) then
     begin
       row := count div perRow;
       col := count mod perRow;
@@ -586,6 +637,7 @@ procedure FocusFrame(idx: Integer);
 // Redraws both the newly focused frame and the previously focused frame to update active borders.
 var
   old: Integer;
+  wins: array[0..2] of TWindow;
 begin
   old := FocusedIdx;
   FocusedIdx := idx;
@@ -593,12 +645,167 @@ begin
     RedrawFrame(old);
   if (idx >= 0) and (idx <= High(Frames)) and (not Frames[idx].Minimized) then
   begin
-    XRaiseWindow(Dpy, Frames[idx].ShadowWin);
-    XRaiseWindow(Dpy, Frames[idx].FrameWin);
-    XRaiseWindow(Dpy, TopBarWin);
+    wins[0] := TopBarWin;
+    wins[1] := Frames[idx].FrameWin;
+    wins[2] := Frames[idx].ShadowWin;
+    XRestackWindows(Dpy, @wins[0], 3);
     XSetInputFocus(Dpy, Frames[idx].Client, RevertToPointerRoot, CurrentTime);
     RedrawFrame(idx);
     UpdateMRU(Frames[idx].Client);
+  end;
+end;
+
+procedure SwitchDesktop(dest: Integer);
+// Switches active workspace, mapping matching windows/tiles and hiding non-matching ones.
+// Selects and focuses the most recently used window on the target desktop.
+var
+  i, oldDesk, targetFocus, idx: Integer;
+begin
+  if (dest < 1) or (dest > NumDesktops) or (dest = CurrentDesktop) then Exit;
+  oldDesk := CurrentDesktop;
+  CurrentDesktop := dest;
+
+  CloseMenus;
+
+  // Unmap windows and tiles from the old desktop
+  for i := 0 to High(Frames) do
+  begin
+    if Frames[i].Desktop = oldDesk then
+    begin
+      if Frames[i].Minimized then
+      begin
+        if Frames[i].TileWin <> 0 then
+          XUnmapWindow(Dpy, Frames[i].TileWin);
+      end
+      else
+      begin
+        XUnmapWindow(Dpy, Frames[i].FrameWin);
+        XUnmapWindow(Dpy, Frames[i].ShadowWin);
+      end;
+    end;
+  end;
+
+  // Map windows and tiles belonging to the new desktop
+  for i := 0 to High(Frames) do
+  begin
+    if Frames[i].Desktop = CurrentDesktop then
+    begin
+      if Frames[i].Minimized then
+      begin
+        if Frames[i].TileWin <> 0 then
+          XMapWindow(Dpy, Frames[i].TileWin);
+      end
+      else
+      begin
+        XMapWindow(Dpy, Frames[i].ShadowWin);
+        XMapWindow(Dpy, Frames[i].FrameWin);
+      end;
+    end;
+  end;
+
+  LayoutTiles;
+
+  // Focus topmost MRU window on the target desktop
+  targetFocus := -1;
+  for i := High(MRU) downto 0 do
+  begin
+    idx := FindByClient(MRU[i]);
+    if (idx >= 0) and (Frames[idx].Desktop = CurrentDesktop) and not Frames[idx].Minimized then
+    begin
+      targetFocus := idx;
+      Break;
+    end;
+  end;
+
+  if targetFocus >= 0 then
+    FocusFrame(targetFocus)
+  else
+  begin
+    FocusedIdx := -1;
+    XSetInputFocus(Dpy, Root, RevertToPointerRoot, CurrentTime);
+  end;
+
+  RedrawTopBar;
+end;
+
+procedure InitSystray;
+// Claims _NET_SYSTEM_TRAY_S0 ownership on TopBarWin and broadcasts the MANAGER ClientMessage.
+// Allows system tray clients (and snixembed bridge for Viber, etc.) to dock their icons into the top bar.
+var
+  ev: TXEvent;
+begin
+  SetLength(TrayIcons, 0);
+  TrayAtom := XInternAtom(Dpy, PChar('_NET_SYSTEM_TRAY_S' + IntToStr(ScreenNum)), False);
+  TrayOpcodeAtom := XInternAtom(Dpy, '_NET_SYSTEM_TRAY_OPCODE', False);
+  ManagerAtom := XInternAtom(Dpy, 'MANAGER', False);
+
+  if XGetSelectionOwner(Dpy, TrayAtom) = None then
+  begin
+    XSetSelectionOwner(Dpy, TrayAtom, TopBarWin, CurrentTime);
+    if XGetSelectionOwner(Dpy, TrayAtom) = TopBarWin then
+    begin
+      FillChar(ev, SizeOf(ev), 0);
+      ev.xclient._type := ClientMessage;
+      ev.xclient.window := Root;
+      ev.xclient.message_type := ManagerAtom;
+      ev.xclient.format := 32;
+      ev.xclient.data.l[0] := CurrentTime;
+      ev.xclient.data.l[1] := TrayAtom;
+      ev.xclient.data.l[2] := TopBarWin;
+      XSendEvent(Dpy, Root, False, StructureNotifyMask, @ev);
+    end;
+  end;
+end;
+
+procedure DockTrayIcon(iconWin: TWindow);
+// Embeds a system tray icon into the top status bar and sends the XEmbed notification message.
+var
+  i, n: Integer;
+  xembed: TXEvent;
+begin
+  if iconWin = 0 then Exit;
+  for i := 0 to High(TrayIcons) do
+    if TrayIcons[i] = iconWin then Exit;
+
+  n := Length(TrayIcons);
+  SetLength(TrayIcons, n + 1);
+  TrayIcons[n] := iconWin;
+
+  XSelectInput(Dpy, iconWin, StructureNotifyMask or PropertyChangeMask);
+  XAddToSaveSet(Dpy, iconWin);
+  XReparentWindow(Dpy, iconWin, TopBarWin, 0, 2);
+  XResizeWindow(Dpy, iconWin, CharH - 4, CharH - 4);
+
+  FillChar(xembed, SizeOf(xembed), 0);
+  xembed.xclient._type := ClientMessage;
+  xembed.xclient.window := iconWin;
+  xembed.xclient.message_type := XInternAtom(Dpy, '_XEMBED', False);
+  xembed.xclient.format := 32;
+  xembed.xclient.data.l[0] := CurrentTime;
+  xembed.xclient.data.l[1] := 0; // XEMBED_EMBEDDED_NOTIFY
+  xembed.xclient.data.l[2] := 0;
+  xembed.xclient.data.l[3] := TopBarWin;
+  XSendEvent(Dpy, iconWin, False, NoEventMask, @xembed);
+
+  XMapWindow(Dpy, iconWin);
+  RedrawTopBar;
+end;
+
+procedure UndockTrayIcon(iconWin: TWindow);
+// Removes a destroyed or unmapped system tray icon from the dock list and repaints the top bar.
+var
+  i, j: Integer;
+begin
+  for i := 0 to High(TrayIcons) do
+  begin
+    if TrayIcons[i] = iconWin then
+    begin
+      for j := i to High(TrayIcons) - 1 do
+        TrayIcons[j] := TrayIcons[j + 1];
+      SetLength(TrayIcons, Length(TrayIcons) - 1);
+      RedrawTopBar;
+      Break;
+    end;
   end;
 end;
 
@@ -615,10 +822,10 @@ var
   attr: TXWindowAttributes;
   eligible: Boolean;
 begin
-  if (FocusedIdx < 0) or (FocusedIdx > High(Frames)) or Frames[FocusedIdx].Minimized then
+  if (FocusedIdx < 0) or (FocusedIdx > High(Frames)) or Frames[FocusedIdx].Minimized or (Frames[FocusedIdx].Desktop <> CurrentDesktop) then
   begin
     for i := 0 to High(Frames) do
-      if not Frames[i].Minimized then
+      if not Frames[i].Minimized and (Frames[i].Desktop = CurrentDesktop) then
       begin
         FocusFrame(i);
         Exit;
@@ -635,7 +842,7 @@ begin
 
   for i := 0 to High(Frames) do
   begin
-    if (i = FocusedIdx) or Frames[i].Minimized then Continue;
+    if (i = FocusedIdx) or Frames[i].Minimized or (Frames[i].Desktop <> CurrentDesktop) then Continue;
     if XGetWindowAttributes(Dpy, Frames[i].FrameWin, @attr) = 0 then Continue;
     targetX := attr.x;
     targetY := attr.y;
@@ -914,6 +1121,37 @@ begin
   VolEnd := InfoX + 10 * 9;
   NetX := VolEnd + 18;
   NetEnd := NetX + 80;
+
+  // Workspace buttons [1] [2] ...
+  DskX := 202;
+  for i := 1 to NumDesktops do
+  begin
+    if i = CurrentDesktop then
+    begin
+      XSetForeground(Dpy, MenuGC, VGA_BLUE);
+      XFillRectangle(Dpy, TopBarWin, MenuGC, DskX + (i - 1) * 28, 2, 24, CharH - 4);
+      XSetForeground(Dpy, MenuGC, VGA_YELLOW);
+      DrawTextStr(TopBarWin, MenuGC, DskX + (i - 1) * 28 + 4, 16, '[' + IntToStr(i) + ']');
+    end
+    else
+    begin
+      XSetForeground(Dpy, MenuGC, VGA_DARK_GRAY);
+      DrawTextStr(TopBarWin, MenuGC, DskX + (i - 1) * 28 + 4, 16, ' ' + IntToStr(i) + ' ');
+    end;
+  end;
+  DskEnd := DskX + NumDesktops * 28;
+
+  // Tray Icons
+  TrayX := DskEnd + 10;
+  for i := 0 to High(TrayIcons) do
+  begin
+    if TrayX + (CharH - 4) < InfoX - 6 then
+    begin
+      XMoveResizeWindow(Dpy, TrayIcons[i], TrayX, 2, CharH - 4, CharH - 4);
+      XMapWindow(Dpy, TrayIcons[i]);
+      TrayX := TrayX + (CharH - 4) + 4;
+    end;
+  end;
 
   XSetForeground(Dpy, MenuGC, VGA_BLACK);
   DrawTextStr(TopBarWin, MenuGC, InfoX, 16, infoStr);
@@ -1555,7 +1793,7 @@ var
 begin
   SetLength(openIdx, 0);
   for i := 0 to High(Frames) do
-    if not Frames[i].Minimized then
+    if not Frames[i].Minimized and (Frames[i].Desktop = CurrentDesktop) then
     begin
       SetLength(openIdx, Length(openIdx) + 1);
       openIdx[High(openIdx)] := i;
@@ -1607,11 +1845,11 @@ var
   found: Boolean;
 begin
   SetLength(targets, 0);
-  // Collect non-minimized windows in MRU order
+  // Collect non-minimized windows in MRU order on current desktop
   for i := 0 to High(MRU) do
   begin
     j := FindByClient(MRU[i]);
-    if (j >= 0) and not Frames[j].Minimized then
+    if (j >= 0) and not Frames[j].Minimized and (Frames[j].Desktop = CurrentDesktop) then
     begin
       found := False;
       for count := 0 to High(targets) do
@@ -1624,12 +1862,12 @@ begin
       end;
     end;
   end;
-  // If MRU had fewer than 4, append remaining non-minimized frames
+  // If MRU had fewer than 4, append remaining non-minimized frames on current desktop
   if Length(targets) < 4 then
   begin
     for i := High(Frames) downto 0 do
     begin
-      if not Frames[i].Minimized then
+      if not Frames[i].Minimized and (Frames[i].Desktop = CurrentDesktop) then
       begin
         found := False;
         for count := 0 to High(targets) do
@@ -1728,24 +1966,24 @@ begin
 end;
 
 procedure DoMinimizeAll;
-// Minimizes all active windows to bottom tiles, recording their client IDs for quick restoration.
+// Minimizes all active windows on current desktop to bottom tiles, recording their client IDs for quick restoration.
 var
   i: Integer;
 begin
   SetLength(LastMinAll, 0);
   for i := 0 to High(Frames) do
-    if not Frames[i].Minimized then
+    if not Frames[i].Minimized and (Frames[i].Desktop = CurrentDesktop) then
     begin
       SetLength(LastMinAll, Length(LastMinAll) + 1);
       LastMinAll[High(LastMinAll)] := Frames[i].Client;
     end;
   for i := 0 to High(Frames) do
-    if not Frames[i].Minimized then
+    if not Frames[i].Minimized and (Frames[i].Desktop = CurrentDesktop) then
       MinimizeFrame(i);
 end;
 
 procedure DoRestoreAll;
-// Restores all windows recorded by the last DoMinimizeAll call, or all minimized windows if none recorded.
+// Restores all windows recorded by the last DoMinimizeAll call, or all minimized windows on current desktop if none recorded.
 var
   i, j: Integer;
   restoredAny: Boolean;
@@ -1754,7 +1992,7 @@ begin
   for i := 0 to High(LastMinAll) do
   begin
     j := FindByClient(LastMinAll[i]);
-    if (j >= 0) and Frames[j].Minimized then
+    if (j >= 0) and Frames[j].Minimized and (Frames[j].Desktop = CurrentDesktop) then
     begin
       RestoreFrame(j);
       restoredAny := True;
@@ -1762,7 +2000,7 @@ begin
   end;
   if not restoredAny then
     for i := 0 to High(Frames) do
-      if Frames[i].Minimized then
+      if Frames[i].Minimized and (Frames[i].Desktop = CurrentDesktop) then
         RestoreFrame(i);
 end;
 
@@ -1987,9 +2225,14 @@ begin
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Right), Mod4Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Up), Mod4Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Down), Mod4Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Left), ControlMask or Mod1Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Right), ControlMask or Mod1Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Left), ControlMask or Mod1Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Right), ControlMask or Mod1Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
 
   TopBarWin := XCreateSimpleWindow(Dpy, Root, 0, 0, ScrW, CharH, 0, 0, VGA_GRAY);
-  XSelectInput(Dpy, TopBarWin, ExposureMask or ButtonPressMask);
+  XSelectInput(Dpy, TopBarWin, ExposureMask or ButtonPressMask or SubstructureNotifyMask);
+  InitSystray;
   XMapWindow(Dpy, TopBarWin);
   RedrawTopBar;
 
@@ -2015,6 +2258,7 @@ begin
                 Frames[idx].Maximized := False;
                 Frames[idx].Minimized := False;
                 Frames[idx].TileWin := 0;
+                Frames[idx].Desktop := CurrentDesktop;
                 Frames[idx].Title := FetchTitle(Ev.xmaprequest.window);
                 if TileRandom then
                   Frames[idx].TileBg := GetRandomTileBg
@@ -2067,10 +2311,16 @@ begin
         UnmapNotify, DestroyNotify:
           begin
             if Ev._type = UnmapNotify then
-              idx := FindByClient(Ev.xunmap.window)
+            begin
+              UndockTrayIcon(Ev.xunmap.window);
+              idx := FindByClient(Ev.xunmap.window);
+            end
             else
+            begin
+              UndockTrayIcon(Ev.xdestroywindow.window);
               idx := FindByClient(Ev.xdestroywindow.window);
-            if (idx >= 0) and not ((Ev._type = UnmapNotify) and Frames[idx].Minimized) then
+            end;
+            if (idx >= 0) and not ((Ev._type = UnmapNotify) and (Frames[idx].Minimized or (Frames[idx].Desktop <> CurrentDesktop))) then
             begin
               if Frames[idx].TileWin <> 0 then
               begin
@@ -2099,6 +2349,14 @@ begin
               end
               else if FocusedIdx = Length(Frames) then
                 FocusedIdx := idx;
+            end;
+          end;
+        ClientMessage:
+          begin
+            if (Ev.xclient.message_type = TrayOpcodeAtom) and (Ev.xclient.window = TopBarWin) then
+            begin
+              if Ev.xclient.data.l[1] = 0 then // SYSTEM_TRAY_REQUEST_DOCK
+                DockTrayIcon(TWindow(Ev.xclient.data.l[2]));
             end;
           end;
         Expose:
@@ -2140,7 +2398,8 @@ begin
               idx := FindByClient(Ev.xbutton.window);
               if idx >= 0 then
               begin
-                FocusFrame(idx);
+                if idx <> FocusedIdx then
+                  FocusFrame(idx);
                 XAllowEvents(Dpy, ReplayPointer, CurrentTime);
               end
               else if Ev.xbutton.window = TopBarWin then
@@ -2158,6 +2417,8 @@ begin
                 else if Ev.xbutton.x < 66 then OpenMainMenu(8, CharH)
                 else if (Ev.xbutton.x >= 66) and (Ev.xbutton.x < 138) then OpenWindowMenu(68, CharH)
                 else if (Ev.xbutton.x >= 138) and (Ev.xbutton.x < 196) then OpenHelpMenu(140, CharH)
+                else if (Ev.xbutton.x >= DskX) and (Ev.xbutton.x < DskEnd) then
+                  SwitchDesktop(1 + (Ev.xbutton.x - DskX) div 28)
                 else if (Ev.xbutton.x >= NetX) and (Ev.xbutton.x <= NetEnd) then OpenNetMenu;
               end
             else if SubMenuOpen and (Ev.xbutton.window = SubMenu.Win) then
@@ -2273,6 +2534,16 @@ begin
             end
             else if (ks = XK_BackSpace) and ((Ev.xkey.state and (ControlMask or Mod1Mask)) = (ControlMask or Mod1Mask)) then
               ShutdownWM
+            else if (ks = XK_Left) and ((Ev.xkey.state and (ControlMask or Mod1Mask)) = (ControlMask or Mod1Mask)) then
+            begin
+              if CurrentDesktop > 1 then SwitchDesktop(CurrentDesktop - 1)
+              else SwitchDesktop(NumDesktops);
+            end
+            else if (ks = XK_Right) and ((Ev.xkey.state and (ControlMask or Mod1Mask)) = (ControlMask or Mod1Mask)) then
+            begin
+              if CurrentDesktop < NumDesktops then SwitchDesktop(CurrentDesktop + 1)
+              else SwitchDesktop(1);
+            end
             else if ks = XK_Escape then
             begin
               if MenuOpen or SubMenuOpen then CloseMenus;

@@ -38,12 +38,17 @@ if command -v xfce4-power-manager >/dev/null 2>&1; then
     xfce4-power-manager &
 fi
 
-# 7. User-defined autostart hook (~/.config/pacalwm/autostart or ~/.pacal-autostart)
+# 7. SNI/AppIndicator bridge for system tray (Viber, Telegram, Discord, etc.)
+if command -v snixembed >/dev/null 2>&1; then
+    snixembed &
+fi
+
+# 8. User-defined autostart hook (~/.config/pacalwm/autostart or ~/.pacal-autostart)
 if [ -x "$HOME/.config/pacalwm/autostart" ]; then
     "$HOME/.config/pacalwm/autostart" &
 elif [ -x "$HOME/.pacal-autostart" ]; then
     "$HOME/.pacal-autostart" &
 fi
 
-# 8. Launch Pacal WM as the primary session process
+# 9. Launch Pacal WM as the primary session process
 exec pacalwm

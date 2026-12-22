@@ -24,7 +24,9 @@ The name is a beloved double entendre:
   - Titlebar double-click to toggle between maximized and restored window geometry.
   - Character-cell drop shadows with text-mode stippled desktop background pattern.
 - **Top Menu & Status Bar:**
-  - Classic Borland / Twin-style menu bar with red hotkey triggers: **P**acal (`Alt+P`) and **W**indow (`Alt+W`).
+  - Classic Borland / Twin-style menu bar with red hotkey triggers: **P**acal (`Alt+P`), **W**indow (`Alt+W`), and **H**elp (`Alt+H`).
+  - **Virtual Desktops:** Workspace indicators `[1] 2 3 4` on the top bar. Click any number to switch, or use `Ctrl + Alt + Left/Right`. Windows and minimized tiles stay strictly on the desktop where they were created.
+  - **System Tray (XEmbed & SNI):** Native X11 system tray (`_NET_SYSTEM_TRAY_S0`) hosted on the top bar, integrating `snixembed` for modern StatusNotifierItem applications (such as Viber, Telegram, Discord, etc.).
   - Interactive volume indicator (`VOL:[##..]`) with mouse wheel volume control via `pactl`.
   - Network state indicator (`NET:UP/DOWN`) with click-to-view interface details and one-click `nmtui` launch.
   - Real-time system monitoring: memory usage, battery percentage, and clock.
@@ -59,8 +61,9 @@ The name is a beloved double entendre:
 | `Alt + F4` | Close active window |
 | `Alt + Tab` | Cycle window focus |
 | `Win + Arrows` | Move focus directionally (closest window in direction) |
-| `Shift + F4` | **Cascade** all active windows |
-| `Shift + F5` | **Tile** top 4 active windows |
+| `Ctrl + Alt + Left/Right` | Switch to previous / next virtual desktop |
+| `Shift + F4` | **Cascade** all active windows (current desktop) |
+| `Shift + F5` | **Tile** top 4 active windows (current desktop) |
 | `Alt + P` | Open **Pacal** / Applications menu |
 | `Alt + W` | Open **Window** management menu |
 | `Alt + H` | Open **Help** menu |
@@ -139,6 +142,7 @@ wframecolor=blue
 buttoncolor=yellow
 framecolor=white
 tilecolor=random
+desktops=4
 ```
 
 You can visually edit these parameters at any time by selecting **Window -> Settings...** from the top menu, then applying your changes live with **Window -> Reload config**.

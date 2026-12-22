@@ -86,14 +86,15 @@ const
     '10x22', '8x16', '9x15', '8x14', '6x13'
   );
 
-  NUM_FIELDS = 6;
+  NUM_FIELDS = 7;
   FIELD_LABELS: array[0..NUM_FIELDS - 1] of string = (
     'Background (bgcolor)',
     'Active Window (wframecolor)',
     'Window Buttons (buttoncolor)',
     'Border & Text (framecolor)',
     'Minimized Tile (tilecolor)',
-    'Cell Size (charsize)'
+    'Cell Size (charsize)',
+    'Virtual Desktops (desktops)'
   );
 
 type
@@ -113,6 +114,7 @@ var
   ValFrameColor: Integer = 15; // 'white'
   ValTileColor: Integer = 1;   // 'blue' (16 = 'random')
   ValCharSize: Integer = 0;    // '10x22'
+  ValDesktops: Integer = 4;    // 1..8
 
   SelectedField: Integer = 0;
   ConfigPath: string;
@@ -200,7 +202,13 @@ begin
       else if k = 'buttoncolor' then ValBtnColor := ColorIndex(v)
       else if k = 'framecolor' then ValFrameColor := ColorIndex(v)
       else if k = 'tilecolor' then ValTileColor := ColorIndex(v)
-      else if k = 'charsize' then ValCharSize := CharSizeIndex(v);
+      else if k = 'charsize' then ValCharSize := CharSizeIndex(v)
+      else if k = 'desktops' then
+      begin
+        ValDesktops := StrToIntDef(v, 4);
+        if ValDesktops < 1 then ValDesktops := 1;
+        if ValDesktops > 8 then ValDesktops := 8;
+      end;
     end;
   finally
     SL.Free;
@@ -231,6 +239,7 @@ begin
     SL.Add('buttoncolor=' + COLOR_NAMES[ValBtnColor]);
     SL.Add('framecolor=' + COLOR_NAMES[ValFrameColor]);
     SL.Add('tilecolor=' + tileStr);
+    SL.Add('desktops=' + IntToStr(ValDesktops));
     SL.SaveToFile(ConfigPath);
   finally
     SL.Free;
@@ -300,6 +309,7 @@ begin
         else begin valStr := COLOR_NAMES[ValTileColor]; cIdx := ValTileColor; end;
       end;
     5: valStr := CHARSIZES[ValCharSize];
+    6: valStr := IntToStr(ValDesktops);
   end;
 
   MoveTo(2, y);
@@ -418,6 +428,12 @@ begin
     3: ValFrameColor := (ValFrameColor + delta + NUM_COLORS) mod NUM_COLORS;
     4: ValTileColor := (ValTileColor + delta + (NUM_COLORS + 1)) mod (NUM_COLORS + 1);
     5: ValCharSize := (ValCharSize + delta + NUM_CHARSIZES) mod NUM_CHARSIZES;
+    6:
+      begin
+        ValDesktops := ValDesktops + delta;
+        if ValDesktops < 1 then ValDesktops := 8;
+        if ValDesktops > 8 then ValDesktops := 1;
+      end;
   end;
 end;
 
