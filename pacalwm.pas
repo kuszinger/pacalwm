@@ -389,6 +389,49 @@ begin
   Result := -1;
 end;
 
+function IsTransientOrPopup(w: TWindow): Boolean;
+// Detects popups, combo boxes, tooltips, and notification windows.
+// Prevents reparenting non-decorated utility popovers (such as LibreOffice and GTK dropdown menus).
+var
+  actualType: TAtom;
+  actualFormat: cint;
+  nItems, bytesAfter: culong;
+  prop: PByte;
+  atomVal: PAtom;
+  netWmType, netTypeCombo, netTypeDMenu, netTypePMenu, netTypeTooltip, netTypeNotif: TAtom;
+  i: culong;
+begin
+  Result := False;
+  netWmType := XInternAtom(Dpy, '_NET_WM_WINDOW_TYPE', False);
+  netTypeCombo := XInternAtom(Dpy, '_NET_WM_WINDOW_TYPE_COMBO', False);
+  netTypeDMenu := XInternAtom(Dpy, '_NET_WM_WINDOW_TYPE_DROPDOWN_MENU', False);
+  netTypePMenu := XInternAtom(Dpy, '_NET_WM_WINDOW_TYPE_POPUP_MENU', False);
+  netTypeTooltip := XInternAtom(Dpy, '_NET_WM_WINDOW_TYPE_TOOLTIP', False);
+  netTypeNotif := XInternAtom(Dpy, '_NET_WM_WINDOW_TYPE_NOTIFICATION', False);
+
+  prop := nil;
+  if XGetWindowProperty(Dpy, w, netWmType, 0, 8, False, 4 {XA_ATOM},
+    @actualType, @actualFormat, @nItems, @bytesAfter, @prop) = 0 then
+  begin
+    if (prop <> nil) and (nItems > 0) then
+    begin
+      atomVal := PAtom(prop);
+      for i := 0 to nItems - 1 do
+      begin
+        if (atomVal^ = netTypeCombo) or (atomVal^ = netTypeDMenu) or
+           (atomVal^ = netTypePMenu) or (atomVal^ = netTypeTooltip) or
+           (atomVal^ = netTypeNotif) then
+        begin
+          Result := True;
+          Break;
+        end;
+        Inc(atomVal);
+      end;
+      XFree(prop);
+    end;
+  end;
+end;
+
 function FetchTitle(client: TWindow): string;
 // Queries _NET_WM_NAME (UTF8) and WM_NAME properties to retrieve a client's window title.
 // Falls back to 'Untitled' if no title property is set by the client.
@@ -450,7 +493,11 @@ begin
   end;
 
   XSetForeground(Dpy, MainGC, bg);
-  XFillRectangle(Dpy, Frames[idx].FrameWin, MainGC, 0, 0, fw, fh);
+  // Fill titlebar and outer border strips only, preserving client window contents without flashing
+  XFillRectangle(Dpy, Frames[idx].FrameWin, MainGC, 0, 0, fw, TitleH);
+  XFillRectangle(Dpy, Frames[idx].FrameWin, MainGC, 0, TitleH, BORDER_SIDE, fh - TitleH);
+  XFillRectangle(Dpy, Frames[idx].FrameWin, MainGC, fw - BORDER_SIDE, TitleH, BORDER_SIDE, fh - TitleH);
+  XFillRectangle(Dpy, Frames[idx].FrameWin, MainGC, 0, fh - BORDER_BOTTOM, fw, BORDER_BOTTOM);
 
   XSetForeground(Dpy, MainGC, fg);
   XDrawRectangle(Dpy, Frames[idx].FrameWin, MainGC, 2, 2, fw - 5, fh - 5);
@@ -553,6 +600,73 @@ begin
     RedrawFrame(idx);
     UpdateMRU(Frames[idx].Client);
   end;
+end;
+
+type
+  TNavDirection = (ndLeft, ndRight, ndUp, ndDown);
+
+procedure NavigateFocus(dir: TNavDirection);
+// Directional window focus navigation matching i3-style 2D movement (Win+Arrows).
+// Selects the Cartesian closest non-minimized window in the given direction based on upper-left corners.
+var
+  curX, curY, i, bestIdx: Integer;
+  targetX, targetY, dx, dy: Integer;
+  distSq, bestDist: Int64;
+  attr: TXWindowAttributes;
+  eligible: Boolean;
+begin
+  if (FocusedIdx < 0) or (FocusedIdx > High(Frames)) or Frames[FocusedIdx].Minimized then
+  begin
+    for i := 0 to High(Frames) do
+      if not Frames[i].Minimized then
+      begin
+        FocusFrame(i);
+        Exit;
+      end;
+    Exit;
+  end;
+
+  if XGetWindowAttributes(Dpy, Frames[FocusedIdx].FrameWin, @attr) = 0 then Exit;
+  curX := attr.x;
+  curY := attr.y;
+
+  bestIdx := -1;
+  bestDist := High(Int64);
+
+  for i := 0 to High(Frames) do
+  begin
+    if (i = FocusedIdx) or Frames[i].Minimized then Continue;
+    if XGetWindowAttributes(Dpy, Frames[i].FrameWin, @attr) = 0 then Continue;
+    targetX := attr.x;
+    targetY := attr.y;
+
+    eligible := False;
+    case dir of
+      ndLeft:
+        if targetX <= curX - CharW then eligible := True;
+      ndRight:
+        if targetX >= curX + CharW then eligible := True;
+      ndUp:
+        if targetY <= curY - CharH then eligible := True;
+      ndDown:
+        if targetY >= curY + CharH then eligible := True;
+    end;
+
+    if eligible then
+    begin
+      dx := targetX - curX;
+      dy := targetY - curY;
+      distSq := Int64(dx) * dx + Int64(dy) * dy;
+      if distSq < bestDist then
+      begin
+        bestDist := distSq;
+        bestIdx := i;
+      end;
+    end;
+  end;
+
+  if bestIdx >= 0 then
+    FocusFrame(bestIdx);
 end;
 
 procedure SendConfigureNotify(idx: Integer);
@@ -1865,6 +1979,14 @@ begin
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Escape), 0, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_F4), ShiftMask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_F5), ShiftMask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Left), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Right), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Up), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Down), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Left), Mod4Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Right), Mod4Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Up), Mod4Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Down), Mod4Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
 
   TopBarWin := XCreateSimpleWindow(Dpy, Root, 0, 0, ScrW, CharH, 0, 0, VGA_GRAY);
   XSelectInput(Dpy, TopBarWin, ExposureMask or ButtonPressMask);
@@ -1883,7 +2005,7 @@ begin
             if FindByClient(Ev.xmaprequest.window) = -1 then
             begin
               XGetWindowAttributes(Dpy, Ev.xmaprequest.window, @attr);
-              if attr.override_redirect <> 0 then
+              if (attr.override_redirect <> 0) or IsTransientOrPopup(Ev.xmaprequest.window) then
                 XMapWindow(Dpy, Ev.xmaprequest.window)
               else
               begin
@@ -1918,6 +2040,8 @@ begin
 
                 XAddToSaveSet(Dpy, Frames[idx].Client);
                 XReparentWindow(Dpy, Frames[idx].Client, Frames[idx].FrameWin, BORDER_SIDE, TitleH);
+                XSetWindowBackgroundPixmap(Dpy, Frames[idx].FrameWin, None);
+                XSetWindowBackgroundPixmap(Dpy, Frames[idx].Client, None);
                 XResizeWindow(Dpy, Frames[idx].Client, nw, nh);
                 XSelectInput(Dpy, Frames[idx].Client, PropertyChangeMask);
                 XGrabButton(Dpy, AnyButton, AnyModifier, Frames[idx].Client, 1,
@@ -1954,6 +2078,11 @@ begin
                 LayoutTiles;
               end;
               RemoveMRU(Frames[idx].Client);
+              if Ev._type = UnmapNotify then
+              begin
+                XRemoveFromSaveSet(Dpy, Frames[idx].Client);
+                XReparentWindow(Dpy, Frames[idx].Client, Root, 0, 0);
+              end;
               XDestroyWindow(Dpy, Frames[idx].ShadowWin);
               XDestroyWindow(Dpy, Frames[idx].FrameWin);
               if idx < High(Frames) then
@@ -2152,6 +2281,14 @@ begin
               DoCascade
             else if (ks = XK_F5) and ((Ev.xkey.state and ShiftMask) <> 0) then
               DoTile
+            else if (ks = XK_Left) and ((Ev.xkey.state and Mod4Mask) <> 0) then
+              NavigateFocus(ndLeft)
+            else if (ks = XK_Right) and ((Ev.xkey.state and Mod4Mask) <> 0) then
+              NavigateFocus(ndRight)
+            else if (ks = XK_Up) and ((Ev.xkey.state and Mod4Mask) <> 0) then
+              NavigateFocus(ndUp)
+            else if (ks = XK_Down) and ((Ev.xkey.state and Mod4Mask) <> 0) then
+              NavigateFocus(ndDown)
             else if (ks = XK_p) and ((Ev.xkey.state and Mod1Mask) <> 0) then
               OpenMainMenu(8, CharH)
             else if (ks = XK_w) and ((Ev.xkey.state and Mod1Mask) <> 0) then

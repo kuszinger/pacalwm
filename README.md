@@ -58,6 +58,7 @@ The name is a beloved double entendre:
 | `Alt + Enter` | Launch default terminal (`alacritty`) |
 | `Alt + F4` | Close active window |
 | `Alt + Tab` | Cycle window focus |
+| `Win + Arrows` | Move focus directionally (closest window in direction) |
 | `Shift + F4` | **Cascade** all active windows |
 | `Shift + F5` | **Tile** top 4 active windows |
 | `Alt + P` | Open **Pacal** / Applications menu |
