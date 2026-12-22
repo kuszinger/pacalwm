@@ -31,8 +31,8 @@ The name is a beloved double entendre:
   - Network state indicator (`NET:UP/DOWN`) with click-to-view interface details and one-click `nmtui` launch.
   - Real-time system monitoring: memory usage, battery percentage, and clock.
 - **Window Arrangers:**
-  - **Cascade (`Shift+F4`):** Cascades all active floating windows with stepping offsets, preserving visible titlebars and borders.
-  - **Tile (`Shift+F5`):** Intelligently tiles up to the 4 most recently used (MRU) windows:
+  - **Cascade (`Win+C`):** Cascades all active floating windows with stepping offsets, preserving visible titlebars and borders.
+  - **Tile (`Win+E`):** Intelligently tiles up to the 4 most recently used (MRU) windows:
     - **1 window:** Maximized across workspace.
     - **2 windows:** 50% / 50% side-by-side split.
     - **3 windows:** 2 up, 1 full-width below.
@@ -62,15 +62,17 @@ The name is a beloved double entendre:
 |---|---|
 | `Alt + Enter` | Launch default terminal (`alacritty`) |
 | `Alt + F4` | Close active window |
+| `Win + Shift + Q` | Close active window (i3 style) |
 | `Alt + Tab` | Cycle window focus |
 | `Win + 1..9` | Switch directly to workspace 1..9 |
+| `Win + Shift + 1..9` | Move focused window to workspace 1..9 and switch to it |
 | `Win + D` | Open Applications launcher popup in center of screen |
 | `Win + C` | **Cascade** all active windows (current desktop) |
 | `Win + E` | **Tile** top 4 active windows (current desktop) |
+| `Shift + Print` | Capture region screenshot to clipboard / `~/scripts/screenshot-for-agy.sh` |
+| `Win + Shift + S` | Capture region screenshot to clipboard / `~/scripts/screenshot-for-agy.sh` |
 | `Win + Arrows` | Move focus directionally (closest window in direction) |
 | `Ctrl + Alt + Left/Right` | Switch to previous / next virtual desktop |
-| `Shift + F4` | **Cascade** all active windows (current desktop) |
-| `Shift + F5` | **Tile** top 4 active windows (current desktop) |
 | `Alt + P` | Open **Pacal** / Applications menu |
 | `Alt + W` | Open **Window** management menu |
 | `Alt + H` | Open **Help** menu |

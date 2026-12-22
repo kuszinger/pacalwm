@@ -56,7 +56,7 @@ const
   );
 
 type
-  TMenuAction = (maExec, maSubmenu, maTile, maCascade, maMinimizeAll, maRestoreAll, maTerm, maCloseWin, maNextWin, maSettings, maReloadConfig, maHelpUrl, maAbout, maExit, maSep, maNoop);
+  TMenuAction = (maExec, maSubmenu, maTile, maCascade, maMinimizeAll, maRestoreAll, maTerm, maCloseWin, maNextWin, maSettings, maReloadConfig, maHelpUrl, maAbout, maExit, maFocusWin, maSep, maNoop);
 
   TMenuItem = record
     LabelStr: string;
@@ -598,7 +598,7 @@ begin
   rightBtnEnd := maxX + 28;
 
   lbl := ' ' + Copy(Frames[idx].Title, 1, 34) + ' ';
-  textW := Length(lbl) * 9;
+  textW := Length(lbl) * FontW;
   tx := (fw - textW) div 2;
   if tx < 42 then tx := 42;
   if tx + textW > minX - 4 then tx := minX - textW - 4;
@@ -612,8 +612,8 @@ begin
 
   // Top border segments running through the vertical center of the titlebar
   DrawHLine(2, 10);
-  DrawHLine(38, tx);
-  DrawHLine(tx + textW, minX - 2);
+  DrawHLine(38, tx - 2);
+  DrawHLine(tx + textW + 2, minX - 2);
   DrawHLine(rightBtnEnd + 2, fw - 3);
 
   // Inner border lines when focused (double frame)
@@ -1523,8 +1523,8 @@ begin
   // Add Window submenu
   cIdx := GetCatIdx('Window');
   SetLength(CatApps[cIdx], 8);
-  CatApps[cIdx][0].LabelStr := 'Tile';          CatApps[cIdx][0].ShortcutStr := 'Shift+F5'; CatApps[cIdx][0].Action := maTile;        CatApps[cIdx][0].HotkeyPos := 1;
-  CatApps[cIdx][1].LabelStr := 'Cascade';       CatApps[cIdx][1].ShortcutStr := 'Shift+F4'; CatApps[cIdx][1].Action := maCascade;     CatApps[cIdx][1].HotkeyPos := 1;
+  CatApps[cIdx][0].LabelStr := 'Tile';          CatApps[cIdx][0].ShortcutStr := 'Win+E';        CatApps[cIdx][0].Action := maTile;        CatApps[cIdx][0].HotkeyPos := 1;
+  CatApps[cIdx][1].LabelStr := 'Cascade';       CatApps[cIdx][1].ShortcutStr := 'Win+C';        CatApps[cIdx][1].Action := maCascade;     CatApps[cIdx][1].HotkeyPos := 1;
   CatApps[cIdx][2].LabelStr := '------------';  CatApps[cIdx][2].Action := maSep;
   CatApps[cIdx][3].LabelStr := 'Minimize All';  CatApps[cIdx][3].Action := maMinimizeAll;  CatApps[cIdx][3].HotkeyPos := 1;
   CatApps[cIdx][4].LabelStr := 'Restore All';   CatApps[cIdx][4].Action := maRestoreAll;   CatApps[cIdx][4].HotkeyPos := 1;
@@ -1536,24 +1536,57 @@ begin
   cIdx := GetCatIdx('Pacal');
   SetLength(CatApps[cIdx], 5);
   CatApps[cIdx][0].LabelStr := 'Terminal';       CatApps[cIdx][0].ShortcutStr := 'Alt+Enter';   CatApps[cIdx][0].Action := maTerm;     CatApps[cIdx][0].HotkeyPos := 1;
-  CatApps[cIdx][1].LabelStr := 'Close Window';   CatApps[cIdx][1].ShortcutStr := 'Alt+F4';      CatApps[cIdx][1].Action := maCloseWin; CatApps[cIdx][1].HotkeyPos := 1;
+  CatApps[cIdx][1].LabelStr := 'Close Window';   CatApps[cIdx][1].ShortcutStr := 'Win+Shift+Q'; CatApps[cIdx][1].Action := maCloseWin; CatApps[cIdx][1].HotkeyPos := 1;
   CatApps[cIdx][2].LabelStr := 'Next Window';    CatApps[cIdx][2].ShortcutStr := 'Alt+Tab';     CatApps[cIdx][2].Action := maNextWin;  CatApps[cIdx][2].HotkeyPos := 1;
   CatApps[cIdx][3].LabelStr := '------------';   CatApps[cIdx][3].Action := maSep;
   CatApps[cIdx][4].LabelStr := 'Exit PacalWM';   CatApps[cIdx][4].ShortcutStr := 'Ctrl+Alt+BS'; CatApps[cIdx][4].Action := maExit;    CatApps[cIdx][4].HotkeyPos := 2;
 end;
 
-procedure OpenWindowMenu(x, y: Integer);
-// Displays the Window management menu: Tile, Cascade, Minimize All, Restore All, Settings, and Reload config.
-// Calculates dynamic width to accommodate all item labels and keyboard shortcut legends.
+procedure MoveFocusedToDesktop(dest: Integer);
+// Moves the currently focused window to the target desktop and switches to that desktop.
 var
-  i, maxLen, len, calcW: Integer;
+  idx: Integer;
+begin
+  if (dest < 1) or (dest > NumDesktops) then Exit;
+  idx := FocusedIdx;
+  if (idx < 0) or (idx > High(Frames)) then
+  begin
+    SwitchDesktop(dest);
+    Exit;
+  end;
+
+  // Assign window to destination desktop
+  Frames[idx].Desktop := dest;
+
+  // Switch to destination desktop (which maps and focuses windows on that desktop)
+  SwitchDesktop(dest);
+
+  // Ensure moved window is focused on the new desktop
+  FocusFrame(idx);
+end;
+
+procedure OpenWindowMenu(x, y: Integer);
+// Displays the Window management menu: Tile, Cascade, Minimize All, Restore All, Settings, Reload config,
+// followed by a list of all open windows across all workspaces for quick direct switching.
+var
+  i, maxLen, len, calcW, baseCount, winCount, curIdx, wDesk: Integer;
+  wTitle, deskTag: string;
 begin
   CloseMenus;
   ActiveMenuTag := 2;
   MainMenu.RowH := 22;
-  SetLength(MainMenu.Items, 8);
-  MainMenu.Items[0].LabelStr := 'Tile';          MainMenu.Items[0].ShortcutStr := 'Shift+F5'; MainMenu.Items[0].Action := maTile;        MainMenu.Items[0].HotkeyPos := 1;
-  MainMenu.Items[1].LabelStr := 'Cascade';       MainMenu.Items[1].ShortcutStr := 'Shift+F4'; MainMenu.Items[1].Action := maCascade;     MainMenu.Items[1].HotkeyPos := 1;
+
+  // Count open windows
+  winCount := Length(Frames);
+
+  baseCount := 8;
+  if winCount > 0 then
+    SetLength(MainMenu.Items, baseCount + 1 + winCount)
+  else
+    SetLength(MainMenu.Items, baseCount);
+
+  MainMenu.Items[0].LabelStr := 'Tile';          MainMenu.Items[0].ShortcutStr := 'Win+E';      MainMenu.Items[0].Action := maTile;        MainMenu.Items[0].HotkeyPos := 1;
+  MainMenu.Items[1].LabelStr := 'Cascade';       MainMenu.Items[1].ShortcutStr := 'Win+C';      MainMenu.Items[1].Action := maCascade;     MainMenu.Items[1].HotkeyPos := 1;
   MainMenu.Items[2].LabelStr := '------------';  MainMenu.Items[2].Action := maSep;
   MainMenu.Items[3].LabelStr := 'Minimize All';  MainMenu.Items[3].Action := maMinimizeAll;  MainMenu.Items[3].HotkeyPos := 1;
   MainMenu.Items[4].LabelStr := 'Restore All';   MainMenu.Items[4].Action := maRestoreAll;   MainMenu.Items[4].HotkeyPos := 1;
@@ -1561,7 +1594,28 @@ begin
   MainMenu.Items[6].LabelStr := 'Settings...';   MainMenu.Items[6].Action := maSettings;     MainMenu.Items[6].HotkeyPos := 1;
   MainMenu.Items[7].LabelStr := 'Reload config'; MainMenu.Items[7].Action := maReloadConfig; MainMenu.Items[7].HotkeyPos := 8;
 
-  maxLen := 12;
+  if winCount > 0 then
+  begin
+    MainMenu.Items[baseCount].LabelStr := '------------';
+    MainMenu.Items[baseCount].Action := maSep;
+
+    for i := 0 to winCount - 1 do
+    begin
+      curIdx := baseCount + 1 + i;
+      wDesk := Frames[i].Desktop;
+      deskTag := '[' + IntToStr(wDesk) + '] ';
+      wTitle := Copy(Frames[i].Title, 1, 28);
+      if Frames[i].Minimized then
+        wTitle := wTitle + ' (min)';
+
+      MainMenu.Items[curIdx].LabelStr := deskTag + wTitle;
+      MainMenu.Items[curIdx].Action := maFocusWin;
+      MainMenu.Items[curIdx].SubIdx := i; // Target frame index
+      MainMenu.Items[curIdx].HotkeyPos := 0;
+    end;
+  end;
+
+  maxLen := 14;
   for i := 0 to High(MainMenu.Items) do
   begin
     len := Length(MainMenu.Items[i].LabelStr);
@@ -1570,7 +1624,7 @@ begin
     if len > maxLen then maxLen := len;
   end;
   calcW := (maxLen + 4) * CharW + 24;
-  if calcW < 240 then calcW := 240;
+  if calcW < 260 then calcW := 260;
   if calcW > ScrW - 20 then calcW := ScrW - 20;
   MainMenu.W := calcW;
 
@@ -2210,6 +2264,20 @@ begin
         CloseMenus;
         ShowAboutDialog;
       end;
+    maFocusWin:
+      begin
+        CloseMenus;
+        idx := it.SubIdx;
+        if (idx >= 0) and (idx <= High(Frames)) then
+        begin
+          if Frames[idx].Desktop <> CurrentDesktop then
+            SwitchDesktop(Frames[idx].Desktop);
+          if Frames[idx].Minimized then
+            RestoreFrame(idx)
+          else
+            FocusFrame(idx);
+        end;
+      end;
     maExit: ShutdownWM;
   end;
 end;
@@ -2302,8 +2370,8 @@ begin
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_w), Mod1Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_h), Mod1Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Escape), 0, Root, 1, GrabModeAsync, GrabModeAsync);
-  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_F4), ShiftMask, Root, 1, GrabModeAsync, GrabModeAsync);
-  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_F5), ShiftMask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_q), Mod4Mask or ShiftMask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_q), Mod4Mask or ShiftMask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Left), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Right), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Up), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
@@ -2322,7 +2390,16 @@ begin
   begin
     XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_1 + (i - 1)), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
     XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_1 + (i - 1)), Mod4Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+    // Win + Shift + 1..9 (Move focused window to workspace and jump)
+    XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_1 + (i - 1)), Mod4Mask or ShiftMask, Root, 1, GrabModeAsync, GrabModeAsync);
+    XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_1 + (i - 1)), Mod4Mask or ShiftMask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   end;
+
+  // PrintScreen shortcuts: Shift + PrintScreen and Win + Shift + S
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Print), ShiftMask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Print), ShiftMask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_s), Mod4Mask or ShiftMask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_s), Mod4Mask or ShiftMask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
 
   // Win + D (Launch applications menu centered)
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_d), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
@@ -2654,10 +2731,6 @@ begin
             begin
               if MenuOpen or SubMenuOpen then CloseMenus;
             end
-            else if (ks = XK_F4) and ((Ev.xkey.state and ShiftMask) <> 0) then
-              DoCascade
-            else if (ks = XK_F5) and ((Ev.xkey.state and ShiftMask) <> 0) then
-              DoTile
             else if (ks = XK_c) and ((Ev.xkey.state and Mod4Mask) <> 0) then
               DoCascade
             else if (ks = XK_e) and ((Ev.xkey.state and Mod4Mask) <> 0) then
@@ -2667,11 +2740,26 @@ begin
               CloseMenus;
               OpenMainMenu((ScrW - 320) div 2, (ScrH - 360) div 2);
             end
+            else if (ks >= XK_1) and (ks <= XK_9) and ((Ev.xkey.state and (Mod4Mask or ShiftMask)) = (Mod4Mask or ShiftMask)) then
+            begin
+              idx := 1 + (ks - XK_1);
+              if idx <= NumDesktops then
+                MoveFocusedToDesktop(idx);
+            end
             else if (ks >= XK_1) and (ks <= XK_9) and ((Ev.xkey.state and Mod4Mask) <> 0) then
             begin
               idx := 1 + (ks - XK_1);
               if idx <= NumDesktops then
                 SwitchDesktop(idx);
+            end
+            else if ((ks = XK_Print) and ((Ev.xkey.state and ShiftMask) <> 0)) or
+                    ((ks = XK_s) and ((Ev.xkey.state and (Mod4Mask or ShiftMask)) = (Mod4Mask or ShiftMask))) then
+            begin
+              // Invoke user's screenshot solution: ~/scripts/screenshot-for-agy.sh if present, else maim selection to clipboard
+              if FileExists(GetEnvironmentVariable('HOME') + '/scripts/screenshot-for-agy.sh') then
+                SpawnCmd(GetEnvironmentVariable('HOME') + '/scripts/screenshot-for-agy.sh')
+              else
+                SpawnCmd('maim -s | xclip -selection clipboard -target image/png');
             end
             else if (ks = XK_Left) and ((Ev.xkey.state and Mod4Mask) <> 0) then
               NavigateFocus(ndLeft)
@@ -2690,6 +2778,8 @@ begin
             else if (ks = XK_Return) and ((Ev.xkey.state and Mod1Mask) <> 0) then
               SpawnCmd('alacritty')
             else if (ks = XK_F4) and ((Ev.xkey.state and Mod1Mask) <> 0) and (FocusedIdx >= 0) then
+              CloseFrame(FocusedIdx)
+            else if (ks = XK_q) and ((Ev.xkey.state and (Mod4Mask or ShiftMask)) = (Mod4Mask or ShiftMask)) and (FocusedIdx >= 0) then
               CloseFrame(FocusedIdx)
             else if (ks = XK_Tab) and ((Ev.xkey.state and Mod1Mask) <> 0) and (Length(Frames) > 0) then
             begin
