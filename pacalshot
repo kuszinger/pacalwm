@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# pacalshot - Retro lightweight screenshot tool for Pacal WM
+#
+# Usage:
+#   pacalshot               # Area selection to clipboard & file, copies @[/path] for agy/notes
+#   pacalshot --clip        # Area selection to clipboard (image/png) directly
+#   pacalshot --file        # Area selection to file in ~/Pictures/Screenshots
+#   pacalshot --full        # Fullscreen screenshot to file and clipboard
+
+set -euo pipefail
+
+MODE="${1:-}"
+
+# Check available capture backend
+CAPTURE_CMD=""
+if command -v maim >/dev/null 2>&1; then
+    CAPTURE_CMD="maim"
+elif command -v scrot >/dev/null 2>&1; then
+    CAPTURE_CMD="scrot"
+elif command -v import >/dev/null 2>&1; then
+    CAPTURE_CMD="import"
+fi
+
+if [ -z "$CAPTURE_CMD" ]; then
+    if command -v notify-send >/dev/null 2>&1; then
+        notify-send -u critical "PacalShot Error" "No capture tool found (install 'maim' or 'scrot')."
+    fi
+    echo "Error: No capture backend found. Please install 'maim' or 'scrot'." >&2
+    exit 1
+fi
+
+TIMESTAMP=$(date +"%Y%m%d_%H%M%S")
+SCREENSHOT_DIR="${XDG_PICTURES_DIR:-$HOME/Pictures}/Screenshots"
+mkdir -p "$SCREENSHOT_DIR"
+FILENAME="$SCREENSHOT_DIR/shot_$TIMESTAMP.png"
+
+case "$MODE" in
+    -h|--help)
+        echo "Usage: pacalshot [options]"
+        echo "  (no args)   Area selection to file in ~/Pictures/Screenshots and copy @[/path] to clipboard"
+        echo "  --clip      Area selection directly to clipboard (image/png)"
+        echo "  --file      Area selection to file and output path"
+        echo "  --full      Fullscreen capture to file and clipboard"
+        exit 0
+        ;;
+    --clip)
+        # Fast capture selection directly to clipboard
+        if [ "$CAPTURE_CMD" = "maim" ]; then
+            maim -s | xclip -selection clipboard -target image/png
+        elif [ "$CAPTURE_CMD" = "scrot" ]; then
+            scrot -s '/tmp/pacalshot_temp.png'
+            xclip -selection clipboard -target image/png < '/tmp/pacalshot_temp.png'
+            rm -f '/tmp/pacalshot_temp.png'
+        else
+            import '/tmp/pacalshot_temp.png'
+            xclip -selection clipboard -target image/png < '/tmp/pacalshot_temp.png'
+            rm -f '/tmp/pacalshot_temp.png'
+        fi
+        if command -v notify-send >/dev/null 2>&1; then
+            notify-send -t 2000 "PacalShot" "Screenshot copied to clipboard."
+        fi
+        ;;
+
+    --full)
+        # Fullscreen capture
+        if [ "$CAPTURE_CMD" = "maim" ]; then
+            maim "$FILENAME"
+        elif [ "$CAPTURE_CMD" = "scrot" ]; then
+            scrot "$FILENAME"
+        else
+            import -window root "$FILENAME"
+        fi
+        if command -v xclip >/dev/null 2>&1; then
+            xclip -selection clipboard -target image/png < "$FILENAME"
+        fi
+        if command -v notify-send >/dev/null 2>&1; then
+            notify-send -i "$FILENAME" -t 3000 "PacalShot Fullscreen" "Saved: $FILENAME"
+        fi
+        echo "$FILENAME"
+        ;;
+
+    --file|*)
+        # Default area selection: captures to file and copies @[/path] reference to clipboard
+        if [ "$CAPTURE_CMD" = "maim" ]; then
+            maim -s "$FILENAME" || exit 0
+        elif [ "$CAPTURE_CMD" = "scrot" ]; then
+            scrot -s "$FILENAME" || exit 0
+        else
+            import "$FILENAME" || exit 0
+        fi
+
+        CLIP_TEXT="@[${FILENAME}]"
+        if command -v xclip >/dev/null 2>&1; then
+            echo -n "$CLIP_TEXT" | xclip -selection clipboard
+        fi
+
+        if command -v notify-send >/dev/null 2>&1; then
+            notify-send -i "$FILENAME" "PacalShot Captured" "Pasted reference copied to clipboard:\n$CLIP_TEXT" -t 3000
+        fi
+        echo "$FILENAME"
+        ;;
+esac

@@ -2811,8 +2811,12 @@ begin
             else if ((ks = XK_Print) and ((Ev.xkey.state and ShiftMask) <> 0)) or
                     ((ks = XK_s) and ((Ev.xkey.state and (Mod4Mask or ShiftMask)) = (Mod4Mask or ShiftMask))) then
             begin
-              // Invoke user's screenshot solution: ~/scripts/screenshot-for-agy.sh if present, else maim selection to clipboard
-              if FileExists(GetEnvironmentVariable('HOME') + '/scripts/screenshot-for-agy.sh') then
+              // Invoke pacalshot: checks pacalshot in PATH/tpwm, user script, or maim directly
+              if FileExists('/usr/bin/pacalshot') then
+                SpawnCmd('pacalshot')
+              else if FileExists(ExtractFilePath(ParamStr(0)) + 'pacalshot') then
+                SpawnCmd(ExtractFilePath(ParamStr(0)) + 'pacalshot')
+              else if FileExists(GetEnvironmentVariable('HOME') + '/scripts/screenshot-for-agy.sh') then
                 SpawnCmd(GetEnvironmentVariable('HOME') + '/scripts/screenshot-for-agy.sh')
               else
                 SpawnCmd('maim -s | xclip -selection clipboard -target image/png');

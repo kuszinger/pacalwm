@@ -70,8 +70,8 @@ The name is a beloved double entendre:
 | `Win + C` | **Cascade** all active windows (current desktop) |
 | `Win + E` | **Tile** top 4 active windows (current desktop) |
 | `Win + L` | **Lock screen** (invokes `i3lock` / desktop locker) |
-| `Shift + Print` | Capture region screenshot to clipboard / `~/scripts/screenshot-for-agy.sh` |
-| `Win + Shift + S` | Capture region screenshot to clipboard / `~/scripts/screenshot-for-agy.sh` |
+| `Shift + Print` | Area screenshot to file and copies `@[/path]` reference via `pacalshot` |
+| `Win + Shift + S` | Area screenshot to file and copies `@[/path]` reference via `pacalshot` |
 | `Win + Arrows` | Move focus directionally (closest window in direction) |
 | `Ctrl + Alt + Left/Right` | Switch to previous / next virtual desktop |
 | `Alt + P` | Open **Pacal** / Applications menu |
@@ -105,6 +105,7 @@ sudo make install
 This installs:
 - `/usr/bin/pacalwm` — Window manager binary
 - `/usr/bin/pacalcfg` — TUI color & font configuration utility
+- `/usr/bin/pacalshot` — Screenshot utility with file and clipboard modes
 - `/usr/bin/pacalwm-session` — Session startup wrapper script
 - `/usr/share/xsessions/pacalwm.desktop` — XSession entry for login managers (SDDM, LightDM, GDM)
 

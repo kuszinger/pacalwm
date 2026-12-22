@@ -9,6 +9,8 @@ license=('MIT')
 depends=('libx11')
 optdepends=(
     'alacritty: Recommended default terminal emulator'
+    'maim: Recommended screenshot capture tool for pacalshot'
+    'xclip: Clipboard interface for pacalshot and X11 copy/paste'
     'dunst: Lightweight desktop notification daemon'
     'network-manager-applet: System tray network applet (nm-applet)'
     'polkit-kde-agent: KDE Polkit authentication agent'

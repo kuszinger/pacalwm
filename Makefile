@@ -29,6 +29,7 @@ install: all
 	install -d $(DESTDIR)$(BINDIR)
 	install -m 755 pacalwm $(DESTDIR)$(BINDIR)/pacalwm
 	install -m 755 pacalcfg $(DESTDIR)$(BINDIR)/pacalcfg
+	install -m 755 pacalshot $(DESTDIR)$(BINDIR)/pacalshot
 	install -m 755 session/pacalwm-session $(DESTDIR)$(BINDIR)/pacalwm-session
 	install -d $(DESTDIR)$(XSESSIONSDIR)
 	install -m 644 xsessions/pacalwm.desktop $(DESTDIR)$(XSESSIONSDIR)/pacalwm.desktop
@@ -36,6 +37,7 @@ install: all
 uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/pacalwm
 	rm -f $(DESTDIR)$(BINDIR)/pacalcfg
+	rm -f $(DESTDIR)$(BINDIR)/pacalshot
 	rm -f $(DESTDIR)$(BINDIR)/pacalwm-session
 	rm -f $(DESTDIR)$(XSESSIONSDIR)/pacalwm.desktop
 
