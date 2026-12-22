@@ -77,9 +77,46 @@ The name is a beloved double entendre:
 
 ### Compilation
 ```bash
-fpc -O2 pacalwm.pas
-fpc -O2 pacalcfg.pas
+make check-deps
+make all
 ```
+
+### Installation
+
+#### Option A: Direct Installation via Makefile (Any Distribution)
+```bash
+sudo make install
+```
+This installs:
+- `/usr/bin/pacalwm` — Window manager binary
+- `/usr/bin/pacalcfg` — TUI color & font configuration utility
+- `/usr/bin/pacalwm-session` — Session startup wrapper script
+- `/usr/share/xsessions/pacalwm.desktop` — XSession entry for login managers (SDDM, LightDM, GDM)
+
+To uninstall:
+```bash
+sudo make uninstall
+```
+
+#### Option B: Arch / Manjaro Linux Package (`PKGBUILD`)
+To build and install cleanly through `pacman`:
+```bash
+makepkg -si
+```
+
+---
+
+## Desktop Session & Login Managers (SDDM, LightDM, GDM)
+
+Once installed, **Pacal WM** appears in your display manager session selection menu (SDDM, LightDM, GDM).
+
+When started via `pacalwm-session`, it initializes essential background daemons:
+- **Polkit Authentication Agent:** Detects and starts KDE (`polkit-kde`), GNOME (`polkit-gnome`), MATE, or LXDE agents so password prompts for root actions work seamlessly.
+- **Desktop Notifications:** Starts `dunst` if installed.
+- **Network Management:** Starts `nm-applet` if installed.
+- **Power Management:** Starts `xfce4-power-manager` if installed.
+- **X Resources:** Automatically loads `~/.Xresources` via `xrdb -merge`.
+- **User Autostart Hook:** Executes `~/.config/pacalwm/autostart` (or `~/.pacal-autostart`) if present and executable.
 
 ### Running in Xephyr (Nested Test Session)
 ```bash

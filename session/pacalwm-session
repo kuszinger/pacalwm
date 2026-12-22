@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Pacal WM Session Startup Script
+# Configures desktop session environment and starts essential background daemons
+
+# 1. Session environment
+export XDG_CURRENT_DESKTOP=PacalWM
+export XDG_SESSION_DESKTOP=pacalwm
+export DESKTOP_SESSION=pacalwm
+
+# 2. Merge X resources if present
+if [ -f "$HOME/.Xresources" ]; then
+    xrdb -merge "$HOME/.Xresources"
+fi
+
+# 3. Start Polkit authentication agent (checks KDE, GNOME, MATE, LXDE)
+if [ -x /usr/lib/polkit-kde-authentication-agent-1 ]; then
+    /usr/lib/polkit-kde-authentication-agent-1 &
+elif [ -x /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 ]; then
+    /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 &
+elif [ -x /usr/lib/mate-polkit/polkit-mate-authentication-agent-1 ]; then
+    /usr/lib/mate-polkit/polkit-mate-authentication-agent-1 &
+elif command -v lxpolkit >/dev/null 2>&1; then
+    lxpolkit &
+fi
+
+# 4. Notification daemon (dunst or similar lightweight notifier)
+if command -v dunst >/dev/null 2>&1; then
+    dunst &
+fi
+
+# 5. Network Manager applet
+if command -v nm-applet >/dev/null 2>&1; then
+    nm-applet &
+fi
+
+# 6. Power management (XFCE or similar if available)
+if command -v xfce4-power-manager >/dev/null 2>&1; then
+    xfce4-power-manager &
+fi
+
+# 7. User-defined autostart hook (~/.config/pacalwm/autostart or ~/.pacal-autostart)
+if [ -x "$HOME/.config/pacalwm/autostart" ]; then
+    "$HOME/.config/pacalwm/autostart" &
+elif [ -x "$HOME/.pacal-autostart" ]; then
+    "$HOME/.pacal-autostart" &
+fi
+
+# 8. Launch Pacal WM as the primary session process
+exec pacalwm

@@ -3,6 +3,12 @@
 pacalwm
 pacalcfg
 
+# Package build directories
+pkg/
+src/
+*.pkg.tar.*
+
 # Temporary and backup files
 *~
 *.swp
+
