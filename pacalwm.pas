@@ -1,0 +1,1983 @@
+{
+  MIT License
+
+  Copyright (c) 2026 Robert Kuszinger
+  Contains AI-assisted coding.
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+}
+
+program PacalWM;
+{$mode objfpc}{$H+}
+
+uses
+  BaseUnix, Unix, SysUtils, Classes, x, xlib, xutil, keysym;
+
+const
+  VGA_BLUE       = $0000AA;
+  VGA_CYAN       = $00AAAA;
+  VGA_WHITE      = $FFFFFF;
+  VGA_YELLOW     = $FFFF55;
+  VGA_GRAY       = $AAAAAA;
+  VGA_DARK_GRAY  = $555555;
+  VGA_BLACK      = $000000;
+  VGA_RED        = $AA0000;
+  VGA_GREEN      = $00AA00;
+
+  BORDER_SIDE    = 6;
+  BORDER_BOTTOM  = 8;
+  TILE_W         = 88;
+  TILE_H         = 116;
+  TILE_GAP       = 6;
+
+  DARK_NORMAL_VGA: array[0..6] of culong = (
+    $000000, // Black
+    $0000AA, // Dark Blue
+    $00AA00, // Dark Green
+    $00AAAA, // Cyan
+    $AA0000, // Red
+    $AA00AA, // Magenta
+    $AA5500  // Brown
+  );
+
+type
+  TMenuAction = (maExec, maSubmenu, maTile, maCascade, maMinimizeAll, maRestoreAll, maTerm, maCloseWin, maNextWin, maSettings, maReloadConfig, maExit, maSep, maNoop);
+
+  TMenuItem = record
+    LabelStr: string;
+    CmdStr: string;
+    ShortcutStr: string;
+    Action: TMenuAction;
+    SubIdx: Integer;
+    HotkeyPos: Integer;
+  end;
+
+  TPopupMenu = record
+    Win: TWindow;
+    X, Y, W, H: Integer;
+    RowH: Integer;
+    Hover: Integer;
+    IsSubmenu: Boolean;
+    Items: array of TMenuItem;
+  end;
+
+  TFrame = record
+    Client: TWindow;
+    FrameWin: TWindow;
+    ShadowWin: TWindow;
+    TileWin: TWindow;
+    Title: string;
+    Maximized: Boolean;
+    Minimized: Boolean;
+    SavedX, SavedY, SavedW, SavedH: Integer;
+    TileBg: culong;
+  end;
+
+var
+  Dpy: PDisplay;
+  ScreenNum: cint;
+  Root: TWindow;
+  ScrW, ScrH: Integer;
+  MainGC, MenuGC, SGC: TGC;
+  Stipple: TPixmap;
+
+  CharW: Integer = 10;
+  CharH: Integer = 22;
+  TitleH: Integer = 22;
+
+  BgColor: culong = VGA_GRAY;
+  WFrameColor: culong = VGA_BLUE;
+  ButtonColor: culong = VGA_YELLOW;
+  FrameColor: culong = VGA_WHITE;
+  TileColor: culong = VGA_BLUE;
+  TileRandom: Boolean = False;
+
+  TopBarWin: TWindow;
+  InfoX: Integer = 100;
+  VolX: Integer = 100;
+  VolEnd: Integer = 190;
+  NetX: Integer = 208;
+  NetEnd: Integer = 288;
+
+  Frames: array of TFrame;
+  FocusedIdx: Integer = -1;
+  LastMinAll: array of TWindow;
+
+  DragMode: Integer = 0; // 0=none, 1=move, 2=resize
+  DragIdx: Integer = -1;
+  DragStartX, DragStartY, DragOrigX, DragOrigY: Integer;
+
+  MainMenu, SubMenu: TPopupMenu;
+  MenuOpen: Boolean = False;
+  SubMenuOpen: Boolean = False;
+
+  CatNames: array of string;
+  CatApps: array of array of TMenuItem;
+  MRU: array of TWindow;
+
+  LastClickTime: culong = 0;
+  LastClickWin: TWindow = 0;
+
+function GetRandomTileBg: culong;
+// Selects a random dark or normal VGA background color for minimized desktop tiles.
+// Excludes all light colors and never matches the active frame text or button color to guarantee contrast.
+var
+  c: culong;
+  tries: Integer;
+begin
+  tries := 0;
+  repeat
+    c := DARK_NORMAL_VGA[Random(Length(DARK_NORMAL_VGA))];
+    Inc(tries);
+  until ((c <> FrameColor) and (c <> ButtonColor)) or (tries > 20);
+  Result := c;
+end;
+
+procedure UpdateMRU(client: TWindow);
+// Moves the specified client window to the head of the Most Recently Used list.
+// Provides window recency ordering required by the tiling window arranger.
+var
+  i, pos: Integer;
+begin
+  pos := -1;
+  for i := 0 to High(MRU) do
+    if MRU[i] = client then begin pos := i; Break; end;
+  if pos >= 0 then
+  begin
+    for i := pos downto 1 do
+      MRU[i] := MRU[i - 1];
+    MRU[0] := client;
+  end
+  else
+  begin
+    SetLength(MRU, Length(MRU) + 1);
+    for i := High(MRU) downto 1 do
+      MRU[i] := MRU[i - 1];
+    MRU[0] := client;
+  end;
+end;
+
+procedure RemoveMRU(client: TWindow);
+// Removes a destroyed or unmapped client window from the Most Recently Used list.
+// Keeps the MRU list clean and prevents stale window handles from being tiled.
+var
+  i, j: Integer;
+begin
+  for i := 0 to High(MRU) do
+    if MRU[i] = client then
+    begin
+      for j := i to High(MRU) - 1 do
+        MRU[j] := MRU[j + 1];
+      SetLength(MRU, High(MRU));
+      Break;
+    end;
+end;
+
+function XErrorHandler(d: PDisplay; ev: PXErrorEvent): LongInt; cdecl;
+// Suppresses asynchronous X11 protocol errors such as BadWindow and BadDrawable.
+// These errors occur naturally when clients close their windows while WM requests are in flight.
+begin
+  // Ignore asynchronous X11 errors (e.g. BadWindow, BadDrawable)
+  // that occur normally when client windows are destroyed while requests are in flight.
+  Result := 0;
+end;
+
+function VgaColorByName(const s: string; defVal: culong): culong;
+// Translates a case-insensitive VGA color name string into a 24-bit RGB pixel value.
+// Returns defVal if the name string is not recognized.
+var
+  k: string;
+begin
+  k := LowerCase(Trim(s));
+  if k = 'black' then Exit($000000);
+  if k = 'blue' then Exit($0000AA);
+  if k = 'green' then Exit($00AA00);
+  if k = 'cyan' then Exit($00AAAA);
+  if k = 'red' then Exit($AA0000);
+  if k = 'magenta' then Exit($AA00AA);
+  if k = 'brown' then Exit($AA5500);
+  if (k = 'grey') or (k = 'gray') then Exit($AAAAAA);
+  if k = 'darkgray' then Exit($555555);
+  if k = 'lightblue' then Exit($5555FF);
+  if k = 'lightgreen' then Exit($55FF55);
+  if k = 'lightcyan' then Exit($55FFFF);
+  if k = 'lightred' then Exit($FF5555);
+  if k = 'lightmagenta' then Exit($FF55FF);
+  if k = 'yellow' then Exit($FFFF55);
+  if k = 'white' then Exit($FFFFFF);
+  Result := defVal;
+end;
+
+function ToAsciiSafe(const s: string): string;
+// Filters non-printable and extended characters from window titles.
+// Ensures safe string rendering using classic fixed-width bitmap X11 fonts.
+var
+  i: Integer;
+  c: Char;
+begin
+  Result := '';
+  for i := 1 to Length(s) do
+  begin
+    c := s[i];
+    if (Ord(c) >= 32) and (Ord(c) <= 126) then
+      Result := Result + c;
+  end;
+end;
+
+procedure LoadConfig;
+// Parses ~/.pacal.conf for appearance options (colors, character cell dimensions).
+// Automatically creates a well-commented default configuration file if none is found.
+var
+  Path, Line, K, V: string;
+  SL: TStringList;
+  i, p, cw, ch: Integer;
+begin
+  Path := GetEnvironmentVariable('HOME') + '/.pacal.conf';
+  if not FileExists(Path) then
+  begin
+    SL := TStringList.Create;
+    try
+      SL.Add('# PacalWM configuration file (~/.pacal.conf)');
+      SL.Add('# VGA color names: black, blue, green, cyan, red, magenta, brown, grey,');
+      SL.Add('#                  darkgray, lightblue, lightgreen, lightcyan, lightred,');
+      SL.Add('#                  lightmagenta, yellow, white');
+      SL.Add('# tilecolor also accepts: random (picks a random dark VGA color per tile)');
+      SL.Add('');
+      SL.Add('charsize=10x22');
+      SL.Add('bgcolor=grey');
+      SL.Add('wframecolor=blue');
+      SL.Add('buttoncolor=yellow');
+      SL.Add('framecolor=white');
+      SL.Add('tilecolor=blue');
+      SL.SaveToFile(Path);
+    finally
+      SL.Free;
+    end;
+  end;
+
+  SL := TStringList.Create;
+  try
+    SL.LoadFromFile(Path);
+    for i := 0 to SL.Count - 1 do
+    begin
+      Line := Trim(SL[i]);
+      if (Line = '') or (Line[1] = '#') then Continue;
+      p := Pos('=', Line);
+      if p = 0 then Continue;
+      K := LowerCase(Trim(Copy(Line, 1, p - 1)));
+      V := LowerCase(Trim(Copy(Line, p + 1, Length(Line))));
+      if K = 'charsize' then
+      begin
+        p := Pos('x', V);
+        if p > 0 then
+        begin
+          cw := StrToIntDef(Copy(V, 1, p - 1), 10);
+          ch := StrToIntDef(Copy(V, p + 1, Length(V)), 22);
+          if cw >= 6 then CharW := cw;
+          if ch >= 12 then CharH := ch;
+          TitleH := CharH;
+        end;
+      end
+      else if K = 'bgcolor' then BgColor := VgaColorByName(V, VGA_GRAY)
+      else if K = 'wframecolor' then WFrameColor := VgaColorByName(V, VGA_BLUE)
+      else if K = 'buttoncolor' then ButtonColor := VgaColorByName(V, VGA_YELLOW)
+      else if K = 'framecolor' then FrameColor := VgaColorByName(V, VGA_WHITE)
+      else if K = 'tilecolor' then
+      begin
+        if V = 'random' then TileRandom := True
+        else
+        begin
+          TileRandom := False;
+          TileColor := VgaColorByName(V, VGA_BLUE);
+        end;
+      end;
+    end;
+  finally
+    SL.Free;
+  end;
+end;
+
+procedure SpawnCmd(const cmd: string);
+// Forks and executes an external shell command in a detached session.
+// Prevents child processes from blocking the window manager or creating zombie processes.
+var
+  pid: TPid;
+begin
+  pid := fpFork;
+  if pid = 0 then
+  begin
+    fpSetSid;
+    fpExecl('/bin/sh', ['-c', cmd]);
+    fpExit(127);
+  end;
+end;
+
+function RunCapture(const cmd: string): string;
+// Executes a shell command synchronously and captures its standard output into a string.
+// Used for querying system indicators such as volume, memory, network, and battery status.
+var
+  f: Text;
+  line: string;
+begin
+  Result := '';
+  if POpen(f, cmd, 'r') = 0 then
+  begin
+    while not Eof(f) do
+    begin
+      ReadLn(f, line);
+      if Result <> '' then Result := Result + LineEnding;
+      Result := Result + line;
+    end;
+    PClose(f);
+  end;
+end;
+
+procedure DrawTextStr(win: TWindow; gc: TGC; x, y: Integer; const s: string);
+// Renders text using XDrawString after validating that the string is non-empty.
+// Avoids unnecessary X11 protocol requests for blank strings.
+begin
+  if s <> '' then
+    XDrawString(Dpy, win, gc, x, y, PChar(s), Length(s));
+end;
+
+function FindByClient(w: TWindow): Integer;
+// Searches active frames for a matching client window ID.
+// Returns the index in the Frames array, or -1 if the window is untracked.
+var i: Integer;
+begin
+  for i := 0 to High(Frames) do
+    if Frames[i].Client = w then Exit(i);
+  Result := -1;
+end;
+
+function FindByFrame(w: TWindow): Integer;
+// Searches active frames for a matching frame parent window ID.
+// Returns the index in the Frames array, or -1 if not found.
+var i: Integer;
+begin
+  for i := 0 to High(Frames) do
+    if Frames[i].FrameWin = w then Exit(i);
+  Result := -1;
+end;
+
+function FindByTile(w: TWindow): Integer;
+// Searches active frames for a matching minimized desktop tile window ID.
+// Returns the index in the Frames array, or -1 if not found.
+var i: Integer;
+begin
+  for i := 0 to High(Frames) do
+    if Frames[i].TileWin = w then Exit(i);
+  Result := -1;
+end;
+
+function FetchTitle(client: TWindow): string;
+// Queries _NET_WM_NAME (UTF8) and WM_NAME properties to retrieve a client's window title.
+// Falls back to 'Untitled' if no title property is set by the client.
+var
+  netName, utf8Atom, actualType: TAtom;
+  actualFormat: cint;
+  nitems, bytesAfter: culong;
+  prop: PChar;
+  wmName: PChar;
+begin
+  Result := 'Untitled';
+  netName := XInternAtom(Dpy, '_NET_WM_NAME', False);
+  utf8Atom := XInternAtom(Dpy, 'UTF8_STRING', False);
+  prop := nil;
+  if (XGetWindowProperty(Dpy, client, netName, 0, 256, False, utf8Atom,
+        @actualType, @actualFormat, @nitems, @bytesAfter, @prop) = Success) and (prop <> nil) then
+  begin
+    if nitems > 0 then Result := ToAsciiSafe(StrPas(prop));
+    XFree(prop);
+    if Result <> '' then Exit;
+  end;
+  wmName := nil;
+  if (XFetchName(Dpy, client, @wmName) <> 0) and (wmName <> nil) then
+  begin
+    Result := ToAsciiSafe(StrPas(wmName));
+    XFree(wmName);
+  end;
+  if Result = '' then Result := 'Untitled';
+end;
+
+procedure RedrawFrame(idx: Integer);
+// Renders the classic Turbo Vision double-line frame, title, close [■], minimize [v], and maximize [^] buttons.
+// Active windows are rendered in WFrameColor; inactive windows are rendered in cyan/dark gray.
+var
+  attr: TXWindowAttributes;
+  fw, fh, minX, maxX, tx, textW: Integer;
+  focused: Boolean;
+  bg, fg, btnFg: culong;
+  lbl, sym: string;
+begin
+  if (idx < 0) or (idx > High(Frames)) then Exit;
+  if Frames[idx].Minimized then Exit;
+  if XGetWindowAttributes(Dpy, Frames[idx].FrameWin, @attr) = 0 then Exit;
+  fw := attr.width;
+  fh := attr.height;
+  focused := (FocusedIdx = idx);
+
+  if focused then
+  begin
+    bg := WFrameColor;
+    fg := FrameColor;
+    btnFg := ButtonColor;
+  end
+  else
+  begin
+    bg := VGA_CYAN;
+    fg := VGA_BLACK;
+    btnFg := VGA_DARK_GRAY;
+  end;
+
+  XSetForeground(Dpy, MainGC, bg);
+  XFillRectangle(Dpy, Frames[idx].FrameWin, MainGC, 0, 0, fw, fh);
+
+  XSetForeground(Dpy, MainGC, fg);
+  XDrawRectangle(Dpy, Frames[idx].FrameWin, MainGC, 2, 2, fw - 5, fh - 5);
+  if focused then
+    XDrawRectangle(Dpy, Frames[idx].FrameWin, MainGC, 4, 4, fw - 9, fh - 9);
+
+  // Close [■]
+  XSetForeground(Dpy, MainGC, bg);
+  XFillRectangle(Dpy, Frames[idx].FrameWin, MainGC, 10, 0, 26, TitleH);
+  XSetForeground(Dpy, MainGC, fg);
+  DrawTextStr(Frames[idx].FrameWin, MainGC, 12, 15, '[');
+  XSetForeground(Dpy, MainGC, btnFg);
+  XFillRectangle(Dpy, Frames[idx].FrameWin, MainGC, 19, 7, 7, 8);
+  XSetForeground(Dpy, MainGC, fg);
+  DrawTextStr(Frames[idx].FrameWin, MainGC, 27, 15, ']');
+
+  // Minimize [v] and Maximize [^]
+  minX := fw - 66;
+  maxX := fw - 38;
+  XSetForeground(Dpy, MainGC, bg);
+  XFillRectangle(Dpy, Frames[idx].FrameWin, MainGC, minX, 0, 58, TitleH);
+  XSetForeground(Dpy, MainGC, fg);
+  DrawTextStr(Frames[idx].FrameWin, MainGC, minX + 2, 15, '[ ]');
+  DrawTextStr(Frames[idx].FrameWin, MainGC, maxX + 2, 15, '[ ]');
+  XSetForeground(Dpy, MainGC, btnFg);
+  DrawTextStr(Frames[idx].FrameWin, MainGC, minX + 11, 15, 'v');
+  if Frames[idx].Maximized then sym := '=' else sym := '^';
+  DrawTextStr(Frames[idx].FrameWin, MainGC, maxX + 11, 15, sym);
+
+  // Centered title
+  lbl := ' ' + Copy(Frames[idx].Title, 1, 34) + ' ';
+  textW := Length(lbl) * 9;
+  tx := (fw - textW) div 2;
+  if tx < 42 then tx := 42;
+  XSetForeground(Dpy, MainGC, bg);
+  XFillRectangle(Dpy, Frames[idx].FrameWin, MainGC, tx, 0, textW, TitleH);
+  XSetForeground(Dpy, MainGC, fg);
+  DrawTextStr(Frames[idx].FrameWin, MainGC, tx, 15, lbl);
+end;
+
+procedure RedrawTile(idx: Integer);
+// Renders a minimized desktop tile with a double border and two lines of truncated title text.
+// Uses the window's assigned tile background color and white frame border.
+var
+  s: string;
+begin
+  if (idx < 0) or (idx > High(Frames)) then Exit;
+  if Frames[idx].TileWin = 0 then Exit;
+  XSetForeground(Dpy, MainGC, Frames[idx].TileBg);
+  XFillRectangle(Dpy, Frames[idx].TileWin, MainGC, 0, 0, TILE_W, TILE_H);
+  XSetForeground(Dpy, MainGC, FrameColor);
+  XDrawRectangle(Dpy, Frames[idx].TileWin, MainGC, 2, 2, TILE_W - 5, TILE_H - 5);
+  XDrawRectangle(Dpy, Frames[idx].TileWin, MainGC, 4, 4, TILE_W - 9, TILE_H - 9);
+  s := Frames[idx].Title;
+  DrawTextStr(Frames[idx].TileWin, MainGC, 8, 22, Copy(s, 1, 8));
+  if Length(s) > 8 then
+    DrawTextStr(Frames[idx].TileWin, MainGC, 8, 40, Copy(s, 9, 8));
+end;
+
+procedure LayoutTiles;
+// Computes and sets bottom-aligned grid positions for all currently minimized tiles.
+// Places tiles in rows starting from the bottom edge upwards.
+var
+  i, count, perRow, row, col, tx, ty: Integer;
+begin
+  perRow := (ScrW - TILE_GAP) div (TILE_W + TILE_GAP);
+  if perRow < 1 then perRow := 1;
+  count := 0;
+  for i := 0 to High(Frames) do
+  begin
+    if Frames[i].Minimized and (Frames[i].TileWin <> 0) then
+    begin
+      row := count div perRow;
+      col := count mod perRow;
+      tx := TILE_GAP + col * (TILE_W + TILE_GAP);
+      ty := ScrH - (row + 1) * (TILE_H + TILE_GAP);
+      XMoveWindow(Dpy, Frames[i].TileWin, tx, ty);
+      XRaiseWindow(Dpy, Frames[i].TileWin);
+      Inc(count);
+    end;
+  end;
+end;
+
+procedure FocusFrame(idx: Integer);
+// Raises the selected window and its shadow, assigns X11 keyboard focus, and promotes it in MRU order.
+// Redraws both the newly focused frame and the previously focused frame to update active borders.
+var
+  old: Integer;
+begin
+  old := FocusedIdx;
+  FocusedIdx := idx;
+  if (old >= 0) and (old <= High(Frames)) and (old <> idx) then
+    RedrawFrame(old);
+  if (idx >= 0) and (idx <= High(Frames)) and (not Frames[idx].Minimized) then
+  begin
+    XRaiseWindow(Dpy, Frames[idx].ShadowWin);
+    XRaiseWindow(Dpy, Frames[idx].FrameWin);
+    XRaiseWindow(Dpy, TopBarWin);
+    XSetInputFocus(Dpy, Frames[idx].Client, RevertToPointerRoot, CurrentTime);
+    RedrawFrame(idx);
+    UpdateMRU(Frames[idx].Client);
+  end;
+end;
+
+procedure SendConfigureNotify(idx: Integer);
+// Sends a synthetic ICCCM ConfigureNotify event with root coordinates to the client.
+// Informs clients (such as Alacritty and xterm) of geometry updates so their internal PTY grid resizes.
+var
+  ev: TXEvent;
+  attr: TXWindowAttributes;
+  rx, ry: Integer;
+  child: TWindow;
+begin
+  if (idx < 0) or (idx > High(Frames)) then Exit;
+  if XGetWindowAttributes(Dpy, Frames[idx].Client, @attr) = 0 then Exit;
+  XTranslateCoordinates(Dpy, Frames[idx].FrameWin, Root, BORDER_SIDE, TitleH, @rx, @ry, @child);
+
+  FillChar(ev, SizeOf(ev), 0);
+  ev.xconfigure._type := ConfigureNotify;
+  ev.xconfigure.display := Dpy;
+  ev.xconfigure.event := Frames[idx].Client;
+  ev.xconfigure.window := Frames[idx].Client;
+  ev.xconfigure.x := rx;
+  ev.xconfigure.y := ry;
+  ev.xconfigure.width := attr.width;
+  ev.xconfigure.height := attr.height;
+  ev.xconfigure.border_width := 0;
+  ev.xconfigure.above := None;
+  ev.xconfigure.override_redirect := 0;
+  XSendEvent(Dpy, Frames[idx].Client, False, StructureNotifyMask, @ev);
+end;
+
+procedure ResizeFrame(idx, fw, fh: Integer);
+// Updates dimensions for the frame window, its drop shadow, and the reparented client window.
+// Sends ConfigureNotify to notify the client and triggers a frame repaint.
+begin
+  if fw < 160 then fw := 160;
+  if fh < 100 then fh := 100;
+  XResizeWindow(Dpy, Frames[idx].FrameWin, fw, fh);
+  XResizeWindow(Dpy, Frames[idx].ShadowWin, fw, fh);
+  XResizeWindow(Dpy, Frames[idx].Client, fw - BORDER_SIDE * 2, fh - TitleH - BORDER_BOTTOM);
+  SendConfigureNotify(idx);
+  RedrawFrame(idx);
+end;
+
+procedure MinimizeFrame(idx: Integer);
+// Minimizes a window by unmapping its frame and shadow, then creating an interactive desktop tile.
+// Automatically shifts input focus to the next available non-minimized window.
+var
+  i: Integer;
+begin
+  if Frames[idx].Minimized then Exit;
+  Frames[idx].Minimized := True;
+  XUnmapWindow(Dpy, Frames[idx].FrameWin);
+  XUnmapWindow(Dpy, Frames[idx].ShadowWin);
+  Frames[idx].TileWin := XCreateSimpleWindow(Dpy, Root, 0, 0, TILE_W, TILE_H, 0, 0, Frames[idx].TileBg);
+  XSelectInput(Dpy, Frames[idx].TileWin, ExposureMask or ButtonPressMask);
+  XMapWindow(Dpy, Frames[idx].TileWin);
+  LayoutTiles;
+  RedrawTile(idx);
+  if FocusedIdx = idx then
+  begin
+    FocusedIdx := -1;
+    for i := High(Frames) downto 0 do
+      if not Frames[i].Minimized then
+      begin
+        FocusFrame(i);
+        Break;
+      end;
+  end;
+end;
+
+procedure RestoreFrame(idx: Integer);
+// Restores a minimized window by destroying its desktop tile, remapping frame and shadow, and focusing it.
+// Reflows remaining desktop tiles to keep the bottom area tidy.
+begin
+  if not Frames[idx].Minimized then Exit;
+  Frames[idx].Minimized := False;
+  if Frames[idx].TileWin <> 0 then
+  begin
+    XDestroyWindow(Dpy, Frames[idx].TileWin);
+    Frames[idx].TileWin := 0;
+    LayoutTiles;
+  end;
+  XMapWindow(Dpy, Frames[idx].ShadowWin);
+  XMapWindow(Dpy, Frames[idx].FrameWin);
+  FocusFrame(idx);
+end;
+
+procedure ToggleMaximize(idx: Integer);
+// Toggles a window between its user-set floating geometry and maximized full-workspace dimensions.
+// Preserves saved position and size so they can be accurately restored.
+var
+  attr: TXWindowAttributes;
+begin
+  if not Frames[idx].Maximized then
+  begin
+    XGetWindowAttributes(Dpy, Frames[idx].FrameWin, @attr);
+    Frames[idx].SavedX := attr.x;
+    Frames[idx].SavedY := attr.y;
+    Frames[idx].SavedW := attr.width;
+    Frames[idx].SavedH := attr.height;
+    XMoveWindow(Dpy, Frames[idx].FrameWin, 0, CharH);
+    XMoveWindow(Dpy, Frames[idx].ShadowWin, CharW, CharH * 2);
+    ResizeFrame(idx, ScrW, ScrH - CharH);
+    Frames[idx].Maximized := True;
+    SendConfigureNotify(idx);
+  end
+  else
+  begin
+    XMoveWindow(Dpy, Frames[idx].FrameWin, Frames[idx].SavedX, Frames[idx].SavedY);
+    XMoveWindow(Dpy, Frames[idx].ShadowWin, Frames[idx].SavedX + CharW, Frames[idx].SavedY + CharH);
+    ResizeFrame(idx, Frames[idx].SavedW, Frames[idx].SavedH);
+    Frames[idx].Maximized := False;
+    SendConfigureNotify(idx);
+  end;
+  RedrawFrame(idx);
+end;
+
+procedure CloseFrame(idx: Integer);
+// Sends a WM_DELETE_WINDOW client message requesting graceful application shutdown.
+// Conforms to ICCCM standard window closing protocol.
+var
+  wmDelete, wmProtocols: TAtom;
+  ev: TXEvent;
+begin
+  wmDelete := XInternAtom(Dpy, 'WM_DELETE_WINDOW', False);
+  wmProtocols := XInternAtom(Dpy, 'WM_PROTOCOLS', False);
+  FillChar(ev, SizeOf(ev), 0);
+  ev.xclient._type := ClientMessage;
+  ev.xclient.window := Frames[idx].Client;
+  ev.xclient.message_type := wmProtocols;
+  ev.xclient.format := 32;
+  ev.xclient.data.l[0] := wmDelete;
+  ev.xclient.data.l[1] := CurrentTime;
+  XSendEvent(Dpy, Frames[idx].Client, False, NoEventMask, @ev);
+end;
+
+procedure RedrawTopBar;
+// Draws the top status bar: Pacal and Window menus with red hotkeys, volume meter, network, memory, battery, and clock.
+// Inverts the active menu button when open to reflect Turbo Vision menu bar styling.
+var
+  volOut, memOut, netStr, batStr, infoStr, volBar: string;
+  pct, steps, i, textW: Integer;
+  sl: TStringList;
+begin
+  XSetForeground(Dpy, MenuGC, VGA_GRAY);
+  XFillRectangle(Dpy, TopBarWin, MenuGC, 0, 0, ScrW, CharH);
+
+  XSetForeground(Dpy, MenuGC, VGA_DARK_GRAY);
+  XDrawLine(Dpy, TopBarWin, MenuGC, 0, CharH - 1, ScrW, CharH - 1);
+
+  // PACAL menu trigger (Twin style: P in Red, acal in Black)
+  if MenuOpen and not MainMenu.IsSubmenu and (MainMenu.X <= 20) then
+  begin
+    XSetForeground(Dpy, MenuGC, VGA_BLUE);
+    XFillRectangle(Dpy, TopBarWin, MenuGC, 6, 2, 58, CharH - 4);
+    XSetForeground(Dpy, MenuGC, VGA_YELLOW);
+    DrawTextStr(TopBarWin, MenuGC, 12, 16, 'P');
+    XSetForeground(Dpy, MenuGC, VGA_WHITE);
+    DrawTextStr(TopBarWin, MenuGC, 12 + CharW, 16, 'acal');
+  end
+  else
+  begin
+    XSetForeground(Dpy, MenuGC, VGA_RED);
+    DrawTextStr(TopBarWin, MenuGC, 12, 16, 'P');
+    XSetForeground(Dpy, MenuGC, VGA_BLACK);
+    DrawTextStr(TopBarWin, MenuGC, 12 + CharW, 16, 'acal');
+  end;
+
+  // WINDOW menu trigger (W in Red, indow in Black)
+  if MenuOpen and not MainMenu.IsSubmenu and (MainMenu.X > 20) then
+  begin
+    XSetForeground(Dpy, MenuGC, VGA_BLUE);
+    XFillRectangle(Dpy, TopBarWin, MenuGC, 68, 2, 68, CharH - 4);
+    XSetForeground(Dpy, MenuGC, VGA_YELLOW);
+    DrawTextStr(TopBarWin, MenuGC, 74, 16, 'W');
+    XSetForeground(Dpy, MenuGC, VGA_WHITE);
+    DrawTextStr(TopBarWin, MenuGC, 74 + CharW, 16, 'indow');
+  end
+  else
+  begin
+    XSetForeground(Dpy, MenuGC, VGA_RED);
+    DrawTextStr(TopBarWin, MenuGC, 74, 16, 'W');
+    XSetForeground(Dpy, MenuGC, VGA_BLACK);
+    DrawTextStr(TopBarWin, MenuGC, 74 + CharW, 16, 'indow');
+  end;
+
+  // Volume
+  volBar := 'VOL:[----]';
+  volOut := RunCapture('pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null');
+  pct := 0;
+  sl := TStringList.Create;
+  try
+    sl.Delimiter := ' ';
+    sl.DelimitedText := volOut;
+    for i := 0 to sl.Count - 1 do
+      if (Length(sl[i]) > 1) and (sl[i][Length(sl[i])] = '%') then
+      begin
+        pct := StrToIntDef(Copy(sl[i], 1, Length(sl[i]) - 1), 0);
+        Break;
+      end;
+  finally
+    sl.Free;
+  end;
+  steps := (pct + 24) div 25;
+  if steps > 4 then steps := 4;
+  if steps < 0 then steps := 0;
+  volBar := 'VOL:[' + StringOfChar('#', steps) + StringOfChar('.', 4 - steps) + ']';
+
+  // Net
+  netStr := 'DOWN';
+  if Trim(RunCapture('cat /sys/class/net/[!l]*/operstate 2>/dev/null | grep -m1 up')) = 'up' then
+    netStr := 'UP';
+
+  // Mem
+  memOut := Trim(RunCapture('awk ''/MemTotal/{t=$2}/MemAvailable/{a=$2}END{if(t>0)printf "%d%%", int((t-a)*100/t)}'' /proc/meminfo'));
+  if memOut = '' then memOut := '?';
+
+  // Bat
+  batStr := Trim(RunCapture('cat /sys/class/power_supply/BAT*/capacity 2>/dev/null | head -n1'));
+  if batStr <> '' then batStr := ' BAT:' + batStr + '%';
+
+  infoStr := volBar + ' | NET:' + netStr + ' | MEM:' + memOut + batStr + ' | ' + FormatDateTime('yyyy-mm-dd hh:nn', Now) + ' ';
+  textW := Length(infoStr) * 9;
+  InfoX := ScrW - textW - 8;
+  if InfoX < 172 then InfoX := 172;
+  VolX := InfoX;
+  VolEnd := InfoX + 10 * 9;
+  NetX := VolEnd + 18;
+  NetEnd := NetX + 80;
+
+  XSetForeground(Dpy, MenuGC, VGA_BLACK);
+  DrawTextStr(TopBarWin, MenuGC, InfoX, 16, infoStr);
+  XRaiseWindow(Dpy, TopBarWin);
+end;
+
+procedure CloseMenus;
+// Dismisses active popup menus and submenus, destroying their X11 windows and clearing open flags.
+// Redraws the top status bar to return menu triggers to normal unselected state.
+begin
+  if SubMenuOpen then
+  begin
+    XDestroyWindow(Dpy, SubMenu.Win);
+    SubMenuOpen := False;
+  end;
+  if MenuOpen then
+  begin
+    XDestroyWindow(Dpy, MainMenu.Win);
+    MenuOpen := False;
+  end;
+  RedrawTopBar;
+end;
+
+procedure RedrawPopup(var m: TPopupMenu);
+// Renders popup menu windows with drop shadows, double borders, yellow hotkeys, cyan hover bars, and right-aligned shortcuts.
+// Truncates long labels with an ellipsis (...) to prevent text from crossing the border.
+var
+  bw, bh, i, ry, hkP, sx, availW, maxChars: Integer;
+  txtPre, txtHk, txtPost, itemLabel: string;
+  fgCol, hkCol, scCol: culong;
+begin
+  bw := m.W - 6;
+  bh := m.H - 6;
+  XSetForeground(Dpy, MenuGC, VGA_DARK_GRAY);
+  XFillRectangle(Dpy, m.Win, MenuGC, 6, bh, bw, 6);
+  XFillRectangle(Dpy, m.Win, MenuGC, bw, 6, 6, bh);
+
+  XSetForeground(Dpy, MenuGC, VGA_BLUE);
+  XFillRectangle(Dpy, m.Win, MenuGC, 0, 0, bw, bh);
+  XSetForeground(Dpy, MenuGC, VGA_WHITE);
+  XDrawRectangle(Dpy, m.Win, MenuGC, 2, 2, bw - 5, bh - 5);
+  XDrawRectangle(Dpy, m.Win, MenuGC, 4, 4, bw - 9, bh - 9);
+
+  for i := 0 to High(m.Items) do
+  begin
+    ry := 8 + i * m.RowH;
+    if m.Items[i].Action = maSep then
+    begin
+      XSetForeground(Dpy, MenuGC, VGA_WHITE);
+      XDrawLine(Dpy, m.Win, MenuGC, 8, ry + m.RowH div 2, bw - 8, ry + m.RowH div 2);
+      Continue;
+    end;
+
+    if i = m.Hover then
+    begin
+      XSetForeground(Dpy, MenuGC, VGA_CYAN);
+      XFillRectangle(Dpy, m.Win, MenuGC, 6, ry, bw - 12, m.RowH);
+      fgCol := VGA_BLACK;
+      hkCol := VGA_RED;
+      scCol := VGA_DARK_GRAY;
+    end
+    else
+    begin
+      fgCol := VGA_WHITE;
+      hkCol := VGA_YELLOW;
+      scCol := VGA_CYAN;
+    end;
+
+    if m.Items[i].ShortcutStr <> '' then
+      availW := bw - 24 - Length(m.Items[i].ShortcutStr) * CharW
+    else if m.Items[i].Action = maSubmenu then
+      availW := bw - 32
+    else
+      availW := bw - 20;
+
+    maxChars := (availW - 14) div CharW;
+    itemLabel := m.Items[i].LabelStr;
+    if Length(itemLabel) > maxChars then
+    begin
+      if maxChars > 5 then
+        itemLabel := Copy(itemLabel, 1, maxChars - 3) + '...'
+      else
+        itemLabel := Copy(itemLabel, 1, maxChars);
+    end;
+
+    hkP := m.Items[i].HotkeyPos;
+    if (hkP >= 1) and (hkP <= Length(itemLabel)) then
+    begin
+      txtPre := '  ' + Copy(itemLabel, 1, hkP - 1);
+      txtHk := itemLabel[hkP];
+      txtPost := Copy(itemLabel, hkP + 1, Length(itemLabel));
+
+      XSetForeground(Dpy, MenuGC, fgCol);
+      DrawTextStr(m.Win, MenuGC, 10, ry + 16, txtPre);
+
+      XSetForeground(Dpy, MenuGC, hkCol);
+      DrawTextStr(m.Win, MenuGC, 10 + Length(txtPre) * CharW, ry + 16, txtHk);
+
+      XSetForeground(Dpy, MenuGC, fgCol);
+      DrawTextStr(m.Win, MenuGC, 10 + (Length(txtPre) + 1) * CharW, ry + 16, txtPost);
+    end
+    else
+    begin
+      XSetForeground(Dpy, MenuGC, fgCol);
+      DrawTextStr(m.Win, MenuGC, 10, ry + 16, '  ' + itemLabel);
+    end;
+
+    if m.Items[i].ShortcutStr <> '' then
+    begin
+      sx := bw - 14 - Length(m.Items[i].ShortcutStr) * CharW;
+      XSetForeground(Dpy, MenuGC, scCol);
+      DrawTextStr(m.Win, MenuGC, sx, ry + 16, m.Items[i].ShortcutStr);
+    end;
+
+    if m.Items[i].Action = maSubmenu then
+    begin
+      XSetForeground(Dpy, MenuGC, fgCol);
+      DrawTextStr(m.Win, MenuGC, bw - 20, ry + 16, '>');
+    end;
+  end;
+end;
+
+procedure OpenSubmenu(x, y: Integer; subIdx: Integer);
+// Dynamically sizes and displays a submenu for an application category or utility menu.
+// Clamps popup coordinates to keep the menu fully within screen bounds.
+var
+  i, maxLen, len, calcW: Integer;
+begin
+  if SubMenuOpen then
+  begin
+    XDestroyWindow(Dpy, SubMenu.Win);
+    SubMenuOpen := False;
+  end;
+  SubMenu.RowH := 22;
+  SetLength(SubMenu.Items, Length(CatApps[subIdx]));
+  maxLen := 12;
+  for i := 0 to High(CatApps[subIdx]) do
+  begin
+    SubMenu.Items[i] := CatApps[subIdx][i];
+    len := Length(SubMenu.Items[i].LabelStr);
+    if SubMenu.Items[i].ShortcutStr <> '' then
+      len := len + Length(SubMenu.Items[i].ShortcutStr) + 4;
+    if len > maxLen then maxLen := len;
+  end;
+  calcW := (maxLen + 4) * CharW + 24;
+  if calcW < 240 then calcW := 240;
+  if calcW > ScrW - 20 then calcW := ScrW - 20;
+  SubMenu.W := calcW;
+  SubMenu.H := Length(SubMenu.Items) * SubMenu.RowH + 18;
+  if x + SubMenu.W > ScrW - 4 then
+    x := MainMenu.X - SubMenu.W + 4;
+  if x < 0 then x := 0;
+  if y + SubMenu.H > ScrH - 2 then y := ScrH - SubMenu.H - 2;
+  if y < 0 then y := 0;
+  SubMenu.X := x;
+  SubMenu.Y := y;
+  SubMenu.Hover := -1;
+  SubMenu.IsSubmenu := True;
+  SubMenu.Win := XCreateSimpleWindow(Dpy, Root, x, y, SubMenu.W, SubMenu.H, 0, 0, VGA_BLUE);
+  XSelectInput(Dpy, SubMenu.Win, ExposureMask or ButtonPressMask or PointerMotionMask);
+  XMapWindow(Dpy, SubMenu.Win);
+  XRaiseWindow(Dpy, SubMenu.Win);
+  SubMenuOpen := True;
+  RedrawPopup(SubMenu);
+end;
+
+procedure BuildXdgMenu;
+// Scans $HOME and system directories for .desktop files, grouping applications into categories.
+// Wraps console-based applications (Terminal=true) in alacritty so they launch inside a terminal window.
+var
+  SL, Seen: TStringList;
+  SR: TSearchRec;
+  HomeDir: string;
+  Dirs: array of string;
+  d, i, cIdx: Integer;
+  line, nm, ex, cats, catName, appType: string;
+  inEntry, hidden, isTerminal: Boolean;
+
+  function GetCatIdx(const cname: string): Integer;
+  var j: Integer;
+  begin
+    for j := 0 to High(CatNames) do
+      if CatNames[j] = cname then Exit(j);
+    Result := Length(CatNames);
+    SetLength(CatNames, Result + 1);
+    SetLength(CatApps, Result + 1);
+    CatNames[Result] := cname;
+  end;
+
+  function MapCategory(const catList: string): string;
+  begin
+    if Pos('Utility', catList) > 0 then Exit('Accessories');
+    if Pos('Development', catList) > 0 then Exit('Development');
+    if Pos('Education', catList) > 0 then Exit('Education');
+    if Pos('Game', catList) > 0 then Exit('Games');
+    if Pos('Graphics', catList) > 0 then Exit('Graphics');
+    if Pos('Network', catList) > 0 then Exit('Internet');
+    if (Pos('AudioVideo', catList) > 0) or (Pos('Audio', catList) > 0) or (Pos('Video', catList) > 0) then Exit('Multimedia');
+    if Pos('Office', catList) > 0 then Exit('Office');
+    if Pos('Settings', catList) > 0 then Exit('Settings');
+    if Pos('System', catList) > 0 then Exit('System');
+    Result := 'Other';
+  end;
+
+  function StripFieldCodes(const raw: string): string;
+  var p: Integer;
+  begin
+    Result := raw;
+    p := Pos(' %', Result);
+    if p > 0 then Result := Trim(Copy(Result, 1, p - 1));
+  end;
+
+begin
+  SetLength(CatNames, 0);
+  SetLength(CatApps, 0);
+
+  HomeDir := GetEnvironmentVariable('HOME');
+  if HomeDir = '' then
+    HomeDir := '/home/' + GetEnvironmentVariable('USER');
+
+  SetLength(Dirs, 5);
+  Dirs[0] := HomeDir + '/.local/share/applications/';
+  Dirs[1] := HomeDir + '/Desktop/';
+  Dirs[2] := HomeDir + '/';
+  Dirs[3] := '/usr/local/share/applications/';
+  Dirs[4] := '/usr/share/applications/';
+
+  Seen := TStringList.Create;
+  SL := TStringList.Create;
+  try
+    for d := 0 to High(Dirs) do
+    begin
+      if (Dirs[d] <> '') and DirectoryExists(Dirs[d]) and (FindFirst(Dirs[d] + '*.desktop', faAnyFile, SR) = 0) then
+      begin
+        repeat
+          nm := ''; ex := ''; cats := ''; appType := '';
+          inEntry := False; hidden := False; isTerminal := False;
+          try
+            SL.LoadFromFile(Dirs[d] + SR.Name);
+            for i := 0 to SL.Count - 1 do
+            begin
+              line := Trim(SL[i]);
+              if (line <> '') and (line[1] = '[') then
+              begin
+                inEntry := (line = '[Desktop Entry]');
+                Continue;
+              end;
+              if not inEntry then Continue;
+              if (line = 'NoDisplay=true') or (line = 'Hidden=true') then
+              begin
+                hidden := True;
+                Break;
+              end;
+              if (Copy(line, 1, 5) = 'Type=') and (appType = '') then
+                appType := Trim(Copy(line, 6, Length(line)))
+              else if (Copy(line, 1, 5) = 'Name=') and (nm = '') then
+                nm := ToAsciiSafe(Trim(Copy(line, 6, Length(line))))
+              else if (Copy(line, 1, 5) = 'Exec=') and (ex = '') then
+                ex := StripFieldCodes(Trim(Copy(line, 6, Length(line))))
+              else if (Copy(line, 1, 11) = 'Categories=') and (cats = '') then
+                cats := Copy(line, 12, Length(line))
+              else if Copy(line, 1, 9) = 'Terminal=' then
+                isTerminal := (LowerCase(Trim(Copy(line, 10, Length(line)))) = 'true') or
+                              (Trim(Copy(line, 10, Length(line))) = '1');
+            end;
+
+            if (appType <> '') and (appType <> 'Application') then
+              hidden := True;
+
+            if (not hidden) and (nm <> '') and (ex <> '') and (Seen.IndexOf(nm) = -1) then
+            begin
+              Seen.Add(nm);
+              if isTerminal or (Pos('ConsoleOnly', cats) > 0) then
+                ex := 'alacritty -e ' + ex;
+
+              catName := MapCategory(cats);
+              cIdx := GetCatIdx(catName);
+              SetLength(CatApps[cIdx], Length(CatApps[cIdx]) + 1);
+              with CatApps[cIdx][High(CatApps[cIdx])] do
+              begin
+                LabelStr := nm;
+                CmdStr := ex;
+                ShortcutStr := '';
+                Action := maExec;
+                SubIdx := -1;
+                HotkeyPos := 1;
+              end;
+            end;
+          except
+          end;
+        until FindNext(SR) <> 0;
+        FindClose(SR);
+      end;
+    end;
+  finally
+    SL.Free;
+    Seen.Free;
+  end;
+
+  // Add Window submenu
+  cIdx := GetCatIdx('Window');
+  SetLength(CatApps[cIdx], 8);
+  CatApps[cIdx][0].LabelStr := 'Tile';          CatApps[cIdx][0].ShortcutStr := 'Shift+F5'; CatApps[cIdx][0].Action := maTile;        CatApps[cIdx][0].HotkeyPos := 1;
+  CatApps[cIdx][1].LabelStr := 'Cascade';       CatApps[cIdx][1].ShortcutStr := 'Shift+F4'; CatApps[cIdx][1].Action := maCascade;     CatApps[cIdx][1].HotkeyPos := 1;
+  CatApps[cIdx][2].LabelStr := '------------';  CatApps[cIdx][2].Action := maSep;
+  CatApps[cIdx][3].LabelStr := 'Minimize All';  CatApps[cIdx][3].Action := maMinimizeAll;  CatApps[cIdx][3].HotkeyPos := 1;
+  CatApps[cIdx][4].LabelStr := 'Restore All';   CatApps[cIdx][4].Action := maRestoreAll;   CatApps[cIdx][4].HotkeyPos := 1;
+  CatApps[cIdx][5].LabelStr := '------------';  CatApps[cIdx][5].Action := maSep;
+  CatApps[cIdx][6].LabelStr := 'Settings...';   CatApps[cIdx][6].Action := maSettings;     CatApps[cIdx][6].HotkeyPos := 1;
+  CatApps[cIdx][7].LabelStr := 'Reload config'; CatApps[cIdx][7].Action := maReloadConfig; CatApps[cIdx][7].HotkeyPos := 8;
+
+  // Add Pacal submenu (with Twin/Turbo shortcuts)
+  cIdx := GetCatIdx('Pacal');
+  SetLength(CatApps[cIdx], 5);
+  CatApps[cIdx][0].LabelStr := 'Terminal';       CatApps[cIdx][0].ShortcutStr := 'Alt+Enter';   CatApps[cIdx][0].Action := maTerm;     CatApps[cIdx][0].HotkeyPos := 1;
+  CatApps[cIdx][1].LabelStr := 'Close Window';   CatApps[cIdx][1].ShortcutStr := 'Alt+F4';      CatApps[cIdx][1].Action := maCloseWin; CatApps[cIdx][1].HotkeyPos := 1;
+  CatApps[cIdx][2].LabelStr := 'Next Window';    CatApps[cIdx][2].ShortcutStr := 'Alt+Tab';     CatApps[cIdx][2].Action := maNextWin;  CatApps[cIdx][2].HotkeyPos := 1;
+  CatApps[cIdx][3].LabelStr := '------------';   CatApps[cIdx][3].Action := maSep;
+  CatApps[cIdx][4].LabelStr := 'Exit PacalWM';   CatApps[cIdx][4].ShortcutStr := 'Ctrl+Alt+BS'; CatApps[cIdx][4].Action := maExit;    CatApps[cIdx][4].HotkeyPos := 2;
+end;
+
+procedure OpenWindowMenu(x, y: Integer);
+// Displays the Window management menu: Tile, Cascade, Minimize All, Restore All, Settings, and Reload config.
+// Calculates dynamic width to accommodate all item labels and keyboard shortcut legends.
+var
+  i, maxLen, len, calcW: Integer;
+begin
+  CloseMenus;
+  MainMenu.RowH := 22;
+  SetLength(MainMenu.Items, 8);
+  MainMenu.Items[0].LabelStr := 'Tile';          MainMenu.Items[0].ShortcutStr := 'Shift+F5'; MainMenu.Items[0].Action := maTile;        MainMenu.Items[0].HotkeyPos := 1;
+  MainMenu.Items[1].LabelStr := 'Cascade';       MainMenu.Items[1].ShortcutStr := 'Shift+F4'; MainMenu.Items[1].Action := maCascade;     MainMenu.Items[1].HotkeyPos := 1;
+  MainMenu.Items[2].LabelStr := '------------';  MainMenu.Items[2].Action := maSep;
+  MainMenu.Items[3].LabelStr := 'Minimize All';  MainMenu.Items[3].Action := maMinimizeAll;  MainMenu.Items[3].HotkeyPos := 1;
+  MainMenu.Items[4].LabelStr := 'Restore All';   MainMenu.Items[4].Action := maRestoreAll;   MainMenu.Items[4].HotkeyPos := 1;
+  MainMenu.Items[5].LabelStr := '------------';  MainMenu.Items[5].Action := maSep;
+  MainMenu.Items[6].LabelStr := 'Settings...';   MainMenu.Items[6].Action := maSettings;     MainMenu.Items[6].HotkeyPos := 1;
+  MainMenu.Items[7].LabelStr := 'Reload config'; MainMenu.Items[7].Action := maReloadConfig; MainMenu.Items[7].HotkeyPos := 8;
+
+  maxLen := 12;
+  for i := 0 to High(MainMenu.Items) do
+  begin
+    len := Length(MainMenu.Items[i].LabelStr);
+    if MainMenu.Items[i].ShortcutStr <> '' then
+      len := len + Length(MainMenu.Items[i].ShortcutStr) + 4;
+    if len > maxLen then maxLen := len;
+  end;
+  calcW := (maxLen + 4) * CharW + 24;
+  if calcW < 240 then calcW := 240;
+  if calcW > ScrW - 20 then calcW := ScrW - 20;
+  MainMenu.W := calcW;
+
+  MainMenu.H := Length(MainMenu.Items) * MainMenu.RowH + 18;
+  if x + MainMenu.W > ScrW - 2 then x := ScrW - MainMenu.W - 2;
+  if y + MainMenu.H > ScrH - 2 then y := ScrH - MainMenu.H - 2;
+  if x < 0 then x := 0;
+  if y < 0 then y := 0;
+  MainMenu.X := x;
+  MainMenu.Y := y;
+  MainMenu.Hover := -1;
+  MainMenu.IsSubmenu := False;
+  MainMenu.Win := XCreateSimpleWindow(Dpy, Root, x, y, MainMenu.W, MainMenu.H, 0, 0, VGA_BLUE);
+  XSelectInput(Dpy, MainMenu.Win, ExposureMask or ButtonPressMask or PointerMotionMask);
+  XMapWindow(Dpy, MainMenu.Win);
+  XRaiseWindow(Dpy, MainMenu.Win);
+  MenuOpen := True;
+  RedrawTopBar;
+  RedrawPopup(MainMenu);
+end;
+
+procedure OpenMainMenu(x, y: Integer);
+// Constructs and displays the main launcher menu listing application categories and window commands.
+// Computes dynamic width based on the longest category name.
+var
+  i, n, maxLen, len, calcW: Integer;
+begin
+  CloseMenus;
+  BuildXdgMenu;
+  MainMenu.RowH := 22;
+  n := Length(CatNames);
+  if n >= 2 then
+  begin
+    SetLength(MainMenu.Items, n + 1);
+    for i := 0 to n - 3 do
+    begin
+      MainMenu.Items[i].LabelStr := CatNames[i];
+      MainMenu.Items[i].Action := maSubmenu;
+      MainMenu.Items[i].SubIdx := i;
+      MainMenu.Items[i].HotkeyPos := 1;
+    end;
+    MainMenu.Items[n - 2].LabelStr := '------------';
+    MainMenu.Items[n - 2].Action := maSep;
+    MainMenu.Items[n - 1].LabelStr := 'Window';
+    MainMenu.Items[n - 1].Action := maSubmenu;
+    MainMenu.Items[n - 1].SubIdx := n - 2;
+    MainMenu.Items[n - 1].HotkeyPos := 1;
+    MainMenu.Items[n].LabelStr := 'Pacal';
+    MainMenu.Items[n].Action := maSubmenu;
+    MainMenu.Items[n].SubIdx := n - 1;
+    MainMenu.Items[n].HotkeyPos := 1;
+  end;
+
+  maxLen := 12;
+  for i := 0 to High(MainMenu.Items) do
+  begin
+    len := Length(MainMenu.Items[i].LabelStr);
+    if MainMenu.Items[i].ShortcutStr <> '' then
+      len := len + Length(MainMenu.Items[i].ShortcutStr) + 4;
+    if MainMenu.Items[i].Action = maSubmenu then
+      len := len + 4;
+    if len > maxLen then maxLen := len;
+  end;
+  calcW := (maxLen + 4) * CharW + 24;
+  if calcW < 240 then calcW := 240;
+  if calcW > ScrW - 20 then calcW := ScrW - 20;
+  MainMenu.W := calcW;
+
+  MainMenu.H := Length(MainMenu.Items) * MainMenu.RowH + 18;
+  if x + MainMenu.W > ScrW - 2 then x := ScrW - MainMenu.W - 2;
+  if y + MainMenu.H > ScrH - 2 then y := ScrH - MainMenu.H - 2;
+  if x < 0 then x := 0;
+  if y < 0 then y := 0;
+  MainMenu.X := x;
+  MainMenu.Y := y;
+  MainMenu.Hover := -1;
+  MainMenu.IsSubmenu := False;
+  MainMenu.Win := XCreateSimpleWindow(Dpy, Root, x, y, MainMenu.W, MainMenu.H, 0, 0, VGA_BLUE);
+  XSelectInput(Dpy, MainMenu.Win, ExposureMask or ButtonPressMask or PointerMotionMask);
+  XMapWindow(Dpy, MainMenu.Win);
+  XRaiseWindow(Dpy, MainMenu.Win);
+  MenuOpen := True;
+  RedrawTopBar;
+  RedrawPopup(MainMenu);
+end;
+
+procedure OpenNetMenu;
+// Displays an interactive network status popup showing nmcli interfaces and an option to launch nmtui.
+// Gives quick network diagnostics directly from the top status bar.
+var
+  outStr: string;
+  sl: TStringList;
+  i: Integer;
+begin
+  CloseMenus;
+  SubMenu.W := 520;
+  SubMenu.RowH := 22;
+  outStr := RunCapture('nmcli device status 2>/dev/null');
+  sl := TStringList.Create;
+  try
+    sl.Text := outStr;
+    SetLength(SubMenu.Items, 2 + sl.Count);
+    SubMenu.Items[0].LabelStr := 'Configure...';
+    SubMenu.Items[0].CmdStr := 'alacritty -e nmtui';
+    SubMenu.Items[0].Action := maExec;
+    SubMenu.Items[1].LabelStr := '------------------';
+    SubMenu.Items[1].Action := maSep;
+    for i := 0 to sl.Count - 1 do
+    begin
+      SubMenu.Items[2 + i].LabelStr := sl[i];
+      SubMenu.Items[2 + i].Action := maNoop;
+    end;
+  finally
+    sl.Free;
+  end;
+  SubMenu.H := Length(SubMenu.Items) * SubMenu.RowH + 18;
+  SubMenu.X := NetX - 200;
+  if SubMenu.X + SubMenu.W > ScrW - 2 then SubMenu.X := ScrW - SubMenu.W - 2;
+  if SubMenu.X < 0 then SubMenu.X := 0;
+  SubMenu.Y := CharH;
+  SubMenu.Hover := -1;
+  SubMenu.IsSubmenu := True;
+  SubMenu.Win := XCreateSimpleWindow(Dpy, Root, SubMenu.X, SubMenu.Y, SubMenu.W, SubMenu.H, 0, 0, VGA_BLUE);
+  XSelectInput(Dpy, SubMenu.Win, ExposureMask or ButtonPressMask or PointerMotionMask);
+  XMapWindow(Dpy, SubMenu.Win);
+  XRaiseWindow(Dpy, SubMenu.Win);
+  SubMenuOpen := True;
+  RedrawPopup(SubMenu);
+end;
+
+procedure DoCascade;
+// Cascades all non-minimized windows with stepped offsets, matching classic Borland Turbo Pascal.
+// Keeps titlebars and borders visible, raising and focusing the frontmost window.
+var
+  openIdx: array of Integer;
+  i, k, count, stepX, stepY, maxStep, w, h, x, y: Integer;
+begin
+  SetLength(openIdx, 0);
+  for i := 0 to High(Frames) do
+    if not Frames[i].Minimized then
+    begin
+      SetLength(openIdx, Length(openIdx) + 1);
+      openIdx[High(openIdx)] := i;
+    end;
+
+  count := Length(openIdx);
+  if count = 0 then Exit;
+
+  stepX := CharW * 3;
+  stepY := CharH + 2;
+  if stepX < 24 then stepX := 24;
+  if stepY < 22 then stepY := 22;
+
+  maxStep := count - 1;
+  if maxStep > 8 then maxStep := 8;
+
+  w := ScrW - maxStep * stepX;
+  h := (ScrH - CharH) - maxStep * stepY;
+  if w < 240 then w := 240;
+  if h < 160 then h := 160;
+
+  for k := 0 to count - 1 do
+  begin
+    i := openIdx[k];
+    Frames[i].Maximized := False;
+    x := (k mod 9) * stepX;
+    y := CharH + (k mod 9) * stepY;
+    if x + w > ScrW then x := ScrW - w;
+    if y + h > ScrH then y := ScrH - h;
+    if x < 0 then x := 0;
+    if y < CharH then y := CharH;
+
+    XMoveWindow(Dpy, Frames[i].FrameWin, x, y);
+    XMoveWindow(Dpy, Frames[i].ShadowWin, x + CharW, y + CharH);
+    ResizeFrame(i, w, h);
+    XRaiseWindow(Dpy, Frames[i].ShadowWin);
+    XRaiseWindow(Dpy, Frames[i].FrameWin);
+  end;
+  XRaiseWindow(Dpy, TopBarWin);
+  FocusFrame(openIdx[count - 1]);
+end;
+
+procedure DoTile;
+// Tiles up to the 4 most recently used windows (1=maximize, 2=split, 3=2 up 1 below, 4=2x2 grid).
+// Leaves any remaining windows untouched in the background or minimized.
+var
+  targets: array of Integer;
+  i, j, count, topY, availH, halfW, halfH: Integer;
+  found: Boolean;
+begin
+  SetLength(targets, 0);
+  // Collect non-minimized windows in MRU order
+  for i := 0 to High(MRU) do
+  begin
+    j := FindByClient(MRU[i]);
+    if (j >= 0) and not Frames[j].Minimized then
+    begin
+      found := False;
+      for count := 0 to High(targets) do
+        if targets[count] = j then begin found := True; Break; end;
+      if not found then
+      begin
+        SetLength(targets, Length(targets) + 1);
+        targets[High(targets)] := j;
+        if Length(targets) = 4 then Break;
+      end;
+    end;
+  end;
+  // If MRU had fewer than 4, append remaining non-minimized frames
+  if Length(targets) < 4 then
+  begin
+    for i := High(Frames) downto 0 do
+    begin
+      if not Frames[i].Minimized then
+      begin
+        found := False;
+        for count := 0 to High(targets) do
+          if targets[count] = i then begin found := True; Break; end;
+        if not found then
+        begin
+          SetLength(targets, Length(targets) + 1);
+          targets[High(targets)] := i;
+          if Length(targets) = 4 then Break;
+        end;
+      end;
+    end;
+  end;
+
+  count := Length(targets);
+  if count = 0 then Exit;
+
+  topY := CharH;
+  availH := ScrH - topY;
+  halfW := ScrW div 2;
+  halfH := availH div 2;
+
+  case count of
+    1:
+      begin
+        Frames[targets[0]].Maximized := False;
+        XMoveWindow(Dpy, Frames[targets[0]].FrameWin, 0, topY);
+        XMoveWindow(Dpy, Frames[targets[0]].ShadowWin, CharW, topY + CharH);
+        ResizeFrame(targets[0], ScrW, availH);
+        FocusFrame(targets[0]);
+      end;
+    2:
+      begin
+        for i := 0 to 1 do Frames[targets[i]].Maximized := False;
+        // Left
+        XMoveWindow(Dpy, Frames[targets[0]].FrameWin, 0, topY);
+        XMoveWindow(Dpy, Frames[targets[0]].ShadowWin, CharW, topY + CharH);
+        ResizeFrame(targets[0], halfW, availH);
+        // Right
+        XMoveWindow(Dpy, Frames[targets[1]].FrameWin, halfW, topY);
+        XMoveWindow(Dpy, Frames[targets[1]].ShadowWin, halfW + CharW, topY + CharH);
+        ResizeFrame(targets[1], ScrW - halfW, availH);
+        FocusFrame(targets[0]);
+      end;
+    3:
+      begin
+        for i := 0 to 2 do Frames[targets[i]].Maximized := False;
+        // Top-left
+        XMoveWindow(Dpy, Frames[targets[0]].FrameWin, 0, topY);
+        XMoveWindow(Dpy, Frames[targets[0]].ShadowWin, CharW, topY + CharH);
+        ResizeFrame(targets[0], halfW, halfH);
+        // Top-right
+        XMoveWindow(Dpy, Frames[targets[1]].FrameWin, halfW, topY);
+        XMoveWindow(Dpy, Frames[targets[1]].ShadowWin, halfW + CharW, topY + CharH);
+        ResizeFrame(targets[1], ScrW - halfW, halfH);
+        // Bottom (full width)
+        XMoveWindow(Dpy, Frames[targets[2]].FrameWin, 0, topY + halfH);
+        XMoveWindow(Dpy, Frames[targets[2]].ShadowWin, CharW, topY + halfH + CharH);
+        ResizeFrame(targets[2], ScrW, availH - halfH);
+        FocusFrame(targets[0]);
+      end;
+    4:
+      begin
+        for i := 0 to 3 do Frames[targets[i]].Maximized := False;
+        // Top-left
+        XMoveWindow(Dpy, Frames[targets[0]].FrameWin, 0, topY);
+        XMoveWindow(Dpy, Frames[targets[0]].ShadowWin, CharW, topY + CharH);
+        ResizeFrame(targets[0], halfW, halfH);
+        // Top-right
+        XMoveWindow(Dpy, Frames[targets[1]].FrameWin, halfW, topY);
+        XMoveWindow(Dpy, Frames[targets[1]].ShadowWin, halfW + CharW, topY + CharH);
+        ResizeFrame(targets[1], ScrW - halfW, halfH);
+        // Bottom-left
+        XMoveWindow(Dpy, Frames[targets[2]].FrameWin, 0, topY + halfH);
+        XMoveWindow(Dpy, Frames[targets[2]].ShadowWin, CharW, topY + halfH + CharH);
+        ResizeFrame(targets[2], halfW, availH - halfH);
+        // Bottom-right
+        XMoveWindow(Dpy, Frames[targets[3]].FrameWin, halfW, topY + halfH);
+        XMoveWindow(Dpy, Frames[targets[3]].ShadowWin, halfW + CharW, topY + halfH + CharH);
+        ResizeFrame(targets[3], ScrW - halfW, availH - halfH);
+        FocusFrame(targets[0]);
+      end;
+  end;
+  XRaiseWindow(Dpy, TopBarWin);
+end;
+
+procedure ShutdownWM;
+// Gracefully closes all client windows, flushes pending X requests, and halts the window manager.
+var
+  i: Integer;
+begin
+  for i := 0 to High(Frames) do
+    XKillClient(Dpy, Frames[i].Client);
+  XSync(Dpy, False);
+  Halt(0);
+end;
+
+procedure DoMinimizeAll;
+// Minimizes all active windows to bottom tiles, recording their client IDs for quick restoration.
+var
+  i: Integer;
+begin
+  SetLength(LastMinAll, 0);
+  for i := 0 to High(Frames) do
+    if not Frames[i].Minimized then
+    begin
+      SetLength(LastMinAll, Length(LastMinAll) + 1);
+      LastMinAll[High(LastMinAll)] := Frames[i].Client;
+    end;
+  for i := 0 to High(Frames) do
+    if not Frames[i].Minimized then
+      MinimizeFrame(i);
+end;
+
+procedure DoRestoreAll;
+// Restores all windows recorded by the last DoMinimizeAll call, or all minimized windows if none recorded.
+var
+  i, j: Integer;
+  restoredAny: Boolean;
+begin
+  restoredAny := False;
+  for i := 0 to High(LastMinAll) do
+  begin
+    j := FindByClient(LastMinAll[i]);
+    if (j >= 0) and Frames[j].Minimized then
+    begin
+      RestoreFrame(j);
+      restoredAny := True;
+    end;
+  end;
+  if not restoredAny then
+    for i := 0 to High(Frames) do
+      if Frames[i].Minimized then
+        RestoreFrame(i);
+end;
+
+procedure LaunchSettings;
+// Spawns the pacalcfg TUI color configuration utility inside a terminal emulator.
+// Allows interactive visual editing of ~/.pacal.conf settings.
+var
+  cfgBin: string;
+begin
+  cfgBin := ExtractFilePath(ParamStr(0)) + 'pacalcfg';
+  if not FileExists(cfgBin) then
+    cfgBin := GetEnvironmentVariable('HOME') + '/dev/tpwm/pacalcfg';
+  if not FileExists(cfgBin) then
+    cfgBin := 'pacalcfg';
+  SpawnCmd('alacritty --title "PacalWM Settings" -e "' + cfgBin + '" 2>/dev/null || xterm -title "PacalWM Settings" -e "' + cfgBin + '"');
+end;
+
+procedure ReloadConfiguration;
+// Re-reads ~/.pacal.conf, re-renders the root background stipple, and repaints all active windows and tiles.
+// Allows settings changes to take effect immediately without restarting the window manager.
+var
+  i, cx, cy: Integer;
+begin
+  LoadConfig;
+  // Re-stipple background
+  XSetForeground(Dpy, SGC, BgColor);
+  XFillRectangle(Dpy, Stipple, SGC, 0, 0, CharW, CharH);
+  XSetForeground(Dpy, SGC, VGA_DARK_GRAY);
+  cy := 0;
+  while cy < CharH do
+  begin
+    cx := 0;
+    while cx < CharW do
+    begin
+      XFillRectangle(Dpy, Stipple, SGC, cx, cy, 2, 2);
+      XFillRectangle(Dpy, Stipple, SGC, cx + 2, cy + 2, 2, 2);
+      Inc(cx, 4);
+    end;
+    Inc(cy, 4);
+  end;
+  XSetWindowBackgroundPixmap(Dpy, Root, Stipple);
+  XClearWindow(Dpy, Root);
+
+  // Redraw existing windows and tiles
+  for i := 0 to High(Frames) do
+  begin
+    if Frames[i].TileWin <> 0 then
+    begin
+      if not TileRandom then
+        Frames[i].TileBg := TileColor
+      else
+        Frames[i].TileBg := GetRandomTileBg;
+      RedrawTile(i);
+    end;
+    if not Frames[i].Minimized then
+      RedrawFrame(i);
+  end;
+  RedrawTopBar;
+end;
+
+procedure HandleMenuClick(var m: TPopupMenu; y: Integer);
+// Processes mouse clicks within popup menus, executing commands, submenus, tiling, or shutdown actions.
+// Automatically dismisses menus after selecting an executable action.
+var
+  idx: Integer;
+  it: TMenuItem;
+begin
+  idx := (y - 8) div m.RowH;
+  if (idx < 0) or (idx > High(m.Items)) then
+  begin
+    CloseMenus;
+    Exit;
+  end;
+  it := m.Items[idx];
+  case it.Action of
+    maSep, maNoop: Exit;
+    maSubmenu: OpenSubmenu(m.X + m.W - 8, m.Y + 8 + idx * m.RowH, it.SubIdx);
+    maExec:
+      begin
+        CloseMenus;
+        SpawnCmd(it.CmdStr);
+      end;
+    maTile:
+      begin
+        CloseMenus;
+        DoTile;
+      end;
+    maCascade:
+      begin
+        CloseMenus;
+        DoCascade;
+      end;
+    maMinimizeAll:
+      begin
+        CloseMenus;
+        DoMinimizeAll;
+      end;
+    maRestoreAll:
+      begin
+        CloseMenus;
+        DoRestoreAll;
+      end;
+    maTerm:
+      begin
+        CloseMenus;
+        SpawnCmd('alacritty');
+      end;
+    maCloseWin:
+      begin
+        CloseMenus;
+        if FocusedIdx >= 0 then CloseFrame(FocusedIdx);
+      end;
+    maNextWin:
+      begin
+        CloseMenus;
+        if Length(Frames) > 0 then
+        begin
+          idx := (FocusedIdx + 1) mod Length(Frames);
+          FocusFrame(idx);
+        end;
+      end;
+    maSettings:
+      begin
+        CloseMenus;
+        LaunchSettings;
+      end;
+    maReloadConfig:
+      begin
+        CloseMenus;
+        ReloadConfiguration;
+      end;
+    maExit: ShutdownWM;
+  end;
+end;
+
+var
+  FontInfo: PXFontStruct;
+  Ev: TXEvent;
+  Fds: TFDSet;
+  Tv: TTimeVal;
+  LastTick: TDateTime;
+  cx, cy, idx, nx, ny, nw, nh, dx, dy: Integer;
+  attr: TXWindowAttributes;
+  ks: TKeySym;
+begin
+  // Main entry point and event loop of PacalWM.
+  // Connects to X11, configures error handling, grabs global hotkeys, creates the top status bar,
+  // and manages window reparenting, dragging, resizing, and menu interaction.
+  Randomize;
+  SetLength(Frames, 0);
+  LoadConfig;
+
+  Dpy := XOpenDisplay(nil);
+  if Dpy = nil then
+  begin
+    WriteLn('Cannot open X display');
+    Halt(1);
+  end;
+  XSetErrorHandler(@XErrorHandler);
+  ScreenNum := DefaultScreen(Dpy);
+  Root := RootWindow(Dpy, ScreenNum);
+  ScrW := DisplayWidth(Dpy, ScreenNum);
+  ScrH := DisplayHeight(Dpy, ScreenNum);
+
+  Stipple := XCreatePixmap(Dpy, Root, CharW, CharH, DefaultDepth(Dpy, ScreenNum));
+  SGC := XCreateGC(Dpy, Stipple, 0, nil);
+  XSetForeground(Dpy, SGC, BgColor);
+  XFillRectangle(Dpy, Stipple, SGC, 0, 0, CharW, CharH);
+  XSetForeground(Dpy, SGC, VGA_DARK_GRAY);
+  cy := 0;
+  while cy < CharH do
+  begin
+    cx := 0;
+    while cx < CharW do
+    begin
+      XFillRectangle(Dpy, Stipple, SGC, cx, cy, 2, 2);
+      XFillRectangle(Dpy, Stipple, SGC, cx + 2, cy + 2, 2, 2);
+      Inc(cx, 4);
+    end;
+    Inc(cy, 4);
+  end;
+  XSetWindowBackgroundPixmap(Dpy, Root, Stipple);
+  XClearWindow(Dpy, Root);
+  XSelectInput(Dpy, Root, SubstructureRedirectMask or SubstructureNotifyMask or ButtonPressMask or KeyPressMask);
+
+  FontInfo := XLoadQueryFont(Dpy, '9x15');
+  if FontInfo = nil then FontInfo := XLoadQueryFont(Dpy, '8x16');
+  if FontInfo = nil then FontInfo := XLoadQueryFont(Dpy, 'fixed');
+  MainGC := XCreateGC(Dpy, Root, 0, nil);
+  MenuGC := XCreateGC(Dpy, Root, 0, nil);
+  if FontInfo <> nil then
+  begin
+    XSetFont(Dpy, MainGC, FontInfo^.fid);
+    XSetFont(Dpy, MenuGC, FontInfo^.fid);
+  end;
+
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Return), Mod1Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_F4), Mod1Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Tab), Mod1Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_BackSpace), ControlMask or Mod1Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_p), Mod1Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_w), Mod1Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Escape), 0, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_F4), ShiftMask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_F5), ShiftMask, Root, 1, GrabModeAsync, GrabModeAsync);
+
+  TopBarWin := XCreateSimpleWindow(Dpy, Root, 0, 0, ScrW, CharH, 0, 0, VGA_GRAY);
+  XSelectInput(Dpy, TopBarWin, ExposureMask or ButtonPressMask);
+  XMapWindow(Dpy, TopBarWin);
+  RedrawTopBar;
+
+  LastTick := Now;
+  while True do
+  begin
+    while XPending(Dpy) > 0 do
+    begin
+      XNextEvent(Dpy, @Ev);
+      case Ev._type of
+        MapRequest:
+          begin
+            if FindByClient(Ev.xmaprequest.window) = -1 then
+            begin
+              XGetWindowAttributes(Dpy, Ev.xmaprequest.window, @attr);
+              if attr.override_redirect <> 0 then
+                XMapWindow(Dpy, Ev.xmaprequest.window)
+              else
+              begin
+                idx := Length(Frames);
+                SetLength(Frames, idx + 1);
+                Frames[idx].Client := Ev.xmaprequest.window;
+                Frames[idx].Maximized := False;
+                Frames[idx].Minimized := False;
+                Frames[idx].TileWin := 0;
+                Frames[idx].Title := FetchTitle(Ev.xmaprequest.window);
+                if TileRandom then
+                  Frames[idx].TileBg := GetRandomTileBg
+                else
+                  Frames[idx].TileBg := TileColor;
+
+                nx := attr.x; if nx < 20 then nx := 20;
+                ny := attr.y; if ny < CharH + 10 then ny := CharH + 10;
+                nw := attr.width; if nw < 160 then nw := 160;
+                nh := attr.height; if nh < 100 then nh := 100;
+
+                Frames[idx].ShadowWin := XCreateSimpleWindow(
+                  Dpy, Root, nx + CharW, ny + CharH,
+                  nw + BORDER_SIDE * 2, nh + TitleH + BORDER_BOTTOM, 0, 0, VGA_BLACK);
+                XMapWindow(Dpy, Frames[idx].ShadowWin);
+
+                Frames[idx].FrameWin := XCreateSimpleWindow(
+                  Dpy, Root, nx, ny,
+                  nw + BORDER_SIDE * 2, nh + TitleH + BORDER_BOTTOM, 0, 0, WFrameColor);
+                XSelectInput(Dpy, Frames[idx].FrameWin,
+                  SubstructureRedirectMask or SubstructureNotifyMask or
+                  ExposureMask or ButtonPressMask or ButtonReleaseMask or PointerMotionMask);
+
+                XAddToSaveSet(Dpy, Frames[idx].Client);
+                XReparentWindow(Dpy, Frames[idx].Client, Frames[idx].FrameWin, BORDER_SIDE, TitleH);
+                XResizeWindow(Dpy, Frames[idx].Client, nw, nh);
+                XSelectInput(Dpy, Frames[idx].Client, PropertyChangeMask);
+                XGrabButton(Dpy, AnyButton, AnyModifier, Frames[idx].Client, 1,
+                  ButtonPressMask, GrabModeSync, GrabModeAsync, None, None);
+
+                XMapWindow(Dpy, Frames[idx].FrameWin);
+                XMapWindow(Dpy, Frames[idx].Client);
+                SendConfigureNotify(idx);
+                FocusFrame(idx);
+              end;
+            end;
+          end;
+        ConfigureRequest:
+          begin
+            idx := FindByClient(Ev.xconfigurerequest.window);
+            if idx >= 0 then
+              ResizeFrame(idx, Ev.xconfigurerequest.width + BORDER_SIDE * 2,
+                Ev.xconfigurerequest.height + TitleH + BORDER_BOTTOM)
+            else
+              XResizeWindow(Dpy, Ev.xconfigurerequest.window,
+                Ev.xconfigurerequest.width, Ev.xconfigurerequest.height);
+          end;
+        UnmapNotify, DestroyNotify:
+          begin
+            if Ev._type = UnmapNotify then
+              idx := FindByClient(Ev.xunmap.window)
+            else
+              idx := FindByClient(Ev.xdestroywindow.window);
+            if (idx >= 0) and not ((Ev._type = UnmapNotify) and Frames[idx].Minimized) then
+            begin
+              if Frames[idx].TileWin <> 0 then
+              begin
+                XDestroyWindow(Dpy, Frames[idx].TileWin);
+                LayoutTiles;
+              end;
+              RemoveMRU(Frames[idx].Client);
+              XDestroyWindow(Dpy, Frames[idx].ShadowWin);
+              XDestroyWindow(Dpy, Frames[idx].FrameWin);
+              if idx < High(Frames) then
+                Frames[idx] := Frames[High(Frames)];
+              SetLength(Frames, High(Frames));
+              if DragIdx = idx then DragMode := 0;
+              if FocusedIdx = idx then
+              begin
+                FocusedIdx := -1;
+                if Length(Frames) > 0 then
+                  FocusFrame(High(Frames))
+                else
+                  XSetInputFocus(Dpy, Root, RevertToPointerRoot, CurrentTime);
+              end
+              else if FocusedIdx = Length(Frames) then
+                FocusedIdx := idx;
+            end;
+          end;
+        Expose:
+          if Ev.xexpose.count = 0 then
+          begin
+            if Ev.xexpose.window = TopBarWin then RedrawTopBar
+            else if SubMenuOpen and (Ev.xexpose.window = SubMenu.Win) then RedrawPopup(SubMenu)
+            else if MenuOpen and (Ev.xexpose.window = MainMenu.Win) then RedrawPopup(MainMenu)
+            else
+            begin
+              idx := FindByTile(Ev.xexpose.window);
+              if idx >= 0 then RedrawTile(idx)
+              else
+              begin
+                idx := FindByFrame(Ev.xexpose.window);
+                if idx >= 0 then RedrawFrame(idx);
+              end;
+            end;
+          end;
+        PropertyNotify:
+          begin
+            idx := FindByClient(Ev.xproperty.window);
+            if idx >= 0 then
+            begin
+              Frames[idx].Title := FetchTitle(Frames[idx].Client);
+              RedrawFrame(idx);
+              if Frames[idx].TileWin <> 0 then RedrawTile(idx);
+            end;
+          end;
+        ButtonPress:
+          begin
+            idx := FindByClient(Ev.xbutton.window);
+            if idx >= 0 then
+            begin
+              FocusFrame(idx);
+              XAllowEvents(Dpy, ReplayPointer, CurrentTime);
+            end
+            else if Ev.xbutton.window = TopBarWin then
+            begin
+              if (Ev.xbutton.button = 4) and (Ev.xbutton.x >= VolX) and (Ev.xbutton.x <= VolEnd) then
+              begin
+                RunCapture('pactl set-sink-volume @DEFAULT_SINK@ +5% 2>/dev/null');
+                RedrawTopBar;
+              end
+              else if (Ev.xbutton.button = 5) and (Ev.xbutton.x >= VolX) and (Ev.xbutton.x <= VolEnd) then
+              begin
+                RunCapture('pactl set-sink-volume @DEFAULT_SINK@ -5% 2>/dev/null');
+                RedrawTopBar;
+              end
+              else if Ev.xbutton.x < 66 then OpenMainMenu(8, CharH)
+              else if (Ev.xbutton.x >= 66) and (Ev.xbutton.x < 144) then OpenWindowMenu(68, CharH)
+              else if (Ev.xbutton.x >= NetX) and (Ev.xbutton.x <= NetEnd) then OpenNetMenu;
+            end
+            else if SubMenuOpen and (Ev.xbutton.window = SubMenu.Win) then
+              HandleMenuClick(SubMenu, Ev.xbutton.y)
+            else if MenuOpen and (Ev.xbutton.window = MainMenu.Win) then
+              HandleMenuClick(MainMenu, Ev.xbutton.y)
+            else
+            begin
+              CloseMenus;
+              idx := FindByTile(Ev.xbutton.window);
+              if idx >= 0 then RestoreFrame(idx)
+              else if (Ev.xbutton.window = Root) and (Ev.xbutton.button = 3) then
+                OpenMainMenu(Ev.xbutton.x_root, Ev.xbutton.y_root)
+              else
+              begin
+                idx := FindByFrame(Ev.xbutton.window);
+                if idx >= 0 then
+                begin
+                  FocusFrame(idx);
+                  XGetWindowAttributes(Dpy, Frames[idx].FrameWin, @attr);
+                  if (Ev.xbutton.x >= attr.width - 14) and (Ev.xbutton.y >= attr.height - 14) then
+                  begin
+                    DragMode := 2; DragIdx := idx;
+                    DragStartX := Ev.xbutton.x_root; DragStartY := Ev.xbutton.y_root;
+                    DragOrigX := attr.width; DragOrigY := attr.height;
+                  end
+                  else if Ev.xbutton.y < TitleH then
+                  begin
+                    if (Ev.xbutton.x >= 10) and (Ev.xbutton.x <= 36) then CloseFrame(idx)
+                    else if (Ev.xbutton.x >= attr.width - 68) and (Ev.xbutton.x < attr.width - 40) then MinimizeFrame(idx)
+                    else if (Ev.xbutton.x >= attr.width - 40) and (Ev.xbutton.x <= attr.width - 10) then ToggleMaximize(idx)
+                    else
+                    begin
+                      if (Ev.xbutton.button = 1) and (Ev.xbutton.window = LastClickWin) and
+                         (Ev.xbutton.time - LastClickTime < 350) then
+                      begin
+                        LastClickTime := 0;
+                        LastClickWin := 0;
+                        DragMode := 0;
+                        ToggleMaximize(idx);
+                      end
+                      else
+                      begin
+                        LastClickTime := Ev.xbutton.time;
+                        LastClickWin := Ev.xbutton.window;
+                        DragMode := 1; DragIdx := idx;
+                        DragStartX := Ev.xbutton.x_root; DragStartY := Ev.xbutton.y_root;
+                        DragOrigX := attr.x; DragOrigY := attr.y;
+                      end;
+                    end;
+                  end
+                  else
+                  begin
+                    DragMode := 1; DragIdx := idx;
+                    DragStartX := Ev.xbutton.x_root; DragStartY := Ev.xbutton.y_root;
+                    DragOrigX := attr.x; DragOrigY := attr.y;
+                  end;
+                end;
+              end;
+            end;
+          end;
+        MotionNotify:
+          begin
+            if SubMenuOpen and (Ev.xmotion.window = SubMenu.Win) then
+            begin
+              idx := (Ev.xmotion.y - 8) div SubMenu.RowH;
+              if (idx < 0) or (idx > High(SubMenu.Items)) then idx := -1;
+              if idx <> SubMenu.Hover then begin SubMenu.Hover := idx; RedrawPopup(SubMenu); end;
+            end
+            else if MenuOpen and (Ev.xmotion.window = MainMenu.Win) then
+            begin
+              idx := (Ev.xmotion.y - 8) div MainMenu.RowH;
+              if (idx < 0) or (idx > High(MainMenu.Items)) then idx := -1;
+              if idx <> MainMenu.Hover then
+              begin
+                MainMenu.Hover := idx;
+                RedrawPopup(MainMenu);
+                if (idx >= 0) and (MainMenu.Items[idx].Action = maSubmenu) then
+                  OpenSubmenu(MainMenu.X + MainMenu.W - 8, MainMenu.Y + 8 + idx * MainMenu.RowH, MainMenu.Items[idx].SubIdx);
+              end;
+            end
+            else if (DragMode > 0) and (DragIdx >= 0) and (DragIdx <= High(Frames)) then
+            begin
+              dx := Ev.xmotion.x_root - DragStartX;
+              dy := Ev.xmotion.y_root - DragStartY;
+              if DragMode = 1 then
+              begin
+                nx := ((DragOrigX + dx) div CharW) * CharW;
+                ny := ((DragOrigY + dy) div CharH) * CharH;
+                if ny < CharH then ny := CharH;
+                XMoveWindow(Dpy, Frames[DragIdx].FrameWin, nx, ny);
+                XMoveWindow(Dpy, Frames[DragIdx].ShadowWin, nx + CharW, ny + CharH);
+                SendConfigureNotify(DragIdx);
+              end
+              else if DragMode = 2 then
+              begin
+                nw := ((DragOrigX + dx) div CharW) * CharW;
+                nh := ((DragOrigY + dy) div CharH) * CharH;
+                ResizeFrame(DragIdx, nw, nh);
+              end;
+            end;
+          end;
+        ButtonRelease:
+          DragMode := 0;
+        KeyPress:
+          begin
+            ks := XKeycodeToKeysym(Dpy, Ev.xkey.keycode, 0);
+            if (ks = XK_BackSpace) and ((Ev.xkey.state and (ControlMask or Mod1Mask)) = (ControlMask or Mod1Mask)) then
+              ShutdownWM
+            else if ks = XK_Escape then
+            begin
+              if MenuOpen or SubMenuOpen then CloseMenus;
+            end
+            else if (ks = XK_F4) and ((Ev.xkey.state and ShiftMask) <> 0) then
+              DoCascade
+            else if (ks = XK_F5) and ((Ev.xkey.state and ShiftMask) <> 0) then
+              DoTile
+            else if (ks = XK_p) and ((Ev.xkey.state and Mod1Mask) <> 0) then
+              OpenMainMenu(8, CharH)
+            else if (ks = XK_w) and ((Ev.xkey.state and Mod1Mask) <> 0) then
+              OpenWindowMenu(68, CharH)
+            else if (ks = XK_Return) and ((Ev.xkey.state and Mod1Mask) <> 0) then
+              SpawnCmd('alacritty')
+            else if (ks = XK_F4) and ((Ev.xkey.state and Mod1Mask) <> 0) and (FocusedIdx >= 0) then
+              CloseFrame(FocusedIdx)
+            else if (ks = XK_Tab) and ((Ev.xkey.state and Mod1Mask) <> 0) and (Length(Frames) > 0) then
+            begin
+              idx := (FocusedIdx + 1) mod Length(Frames);
+              FocusFrame(idx);
+            end;
+          end;
+      end;
+    end;
+    if (Now - LastTick) * 86400 >= 2.0 then
+    begin
+      RedrawTopBar;
+      LastTick := Now;
+    end;
+    fpFD_ZERO(Fds);
+    fpFD_SET(ConnectionNumber(Dpy), Fds);
+    Tv.tv_sec := 1;
+    Tv.tv_usec := 0;
+    fpSelect(ConnectionNumber(Dpy) + 1, @Fds, nil, nil, @Tv);
+  end;
+end.

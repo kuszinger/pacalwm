@@ -1,0 +1,8 @@
+# Free Pascal build artifacts
+*.o
+pacalwm
+pacalcfg
+
+# Temporary and backup files
+*~
+*.swp

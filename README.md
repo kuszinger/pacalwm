@@ -1,0 +1,113 @@
+# Pacal WM
+
+![Pacal WM in Action - Tiling Mode with Settings and Midnight Commander](screenshots/pacalwm-showcase.png)
+
+**Pacal WM** is a lightweight, retro X11 window manager written in Free Pascal. It pays homage to the legendary Borland Turbo Pascal 7.0 / Turbo Vision text-mode desktop environments and early PC text-mode windowing systems (such as `twin` and Midnight Commander). Rather than confining retro aesthetics to a terminal emulator, Pacal WM brings authentic 16-color VGA palettes, character-cell-aligned geometry, double-line window frames, text-mode drop shadows, desktop icon tiles for minimized applications, and keyboard-hotkey-driven menus directly to X11.
+
+The philosophy behind Pacal WM is simplicity, nostalgia, and directness: fast native compilation with Free Pascal, zero bloated widget toolkit dependencies, and an unapologetically classic DOS/VGA text-mode user interface where every window feels like a Borland IDE dialog and every menu feels instantly familiar to anyone who grew up with PC computing in the late 80s and 90s.
+
+---
+
+### The Name: Why "Pacal"?
+
+The name is a beloved double entendre:
+1. **Pascal:** The Free Pascal and Borland Turbo Pascal heritage that powers the codebase and defines its design language.
+2. **Pacal (Hungarian):** In Hungarian, *pacal* refers to tripe (as in the iconic, hearty comfort dish *pacalpörkölt*). Among Hungarian developers, referring to the Pascal programming language as "pacal" has long been a fond, quintessential programmer pun.
+
+---
+
+## Features
+
+- **Turbo Vision Aesthetic:**
+  - Double-line window borders with active window coloring (`WFrameColor`) and inactive window styling.
+  - Classic titlebar buttons: `[■]` close, `[v]` minimize, and `[^]` / `[=]` maximize/restore.
+  - Titlebar double-click to toggle between maximized and restored window geometry.
+  - Character-cell drop shadows with text-mode stippled desktop background pattern.
+- **Top Menu & Status Bar:**
+  - Classic Borland / Twin-style menu bar with red hotkey triggers: **P**acal (`Alt+P`) and **W**indow (`Alt+W`).
+  - Interactive volume indicator (`VOL:[##..]`) with mouse wheel volume control via `pactl`.
+  - Network state indicator (`NET:UP/DOWN`) with click-to-view interface details and one-click `nmtui` launch.
+  - Real-time system monitoring: memory usage, battery percentage, and clock.
+- **Window Arrangers:**
+  - **Cascade (`Shift+F4`):** Cascades all active floating windows with stepping offsets, preserving visible titlebars and borders.
+  - **Tile (`Shift+F5`):** Intelligently tiles up to the 4 most recently used (MRU) windows:
+    - **1 window:** Maximized across workspace.
+    - **2 windows:** 50% / 50% side-by-side split.
+    - **3 windows:** 2 up, 1 full-width below.
+    - **4 windows:** 2×2 grid.
+    - **>4 windows:** Tiles the 4 most active, keeping others in the background or minimized.
+- **Retro Desktop Tiles:**
+  - Minimized windows transform into classic desktop tiles positioned along the bottom edge.
+  - Filtered random background colors: uses only normal/dark VGA tones, never matching the text/border color, ensuring high contrast.
+- **Application Launcher:**
+  - Dynamic XDG `.desktop` menu scanner searching user `$HOME` (`~/.local/share/applications`, `~/Desktop`) and system paths.
+  - Automatically wraps command-line tools (`Terminal=true`, such as `htop`, `vim`, `ranger`) inside the default terminal emulator (`alacritty`).
+  - Dynamic menu width calculation with safety ellipsis truncation (`...`) preventing text overruns.
+- **Built-in TUI Configuration Utility (`pacalcfg`):**
+  - Standalone character-mode settings program written in Free Pascal.
+  - Runs in rich 24-bit truecolor VGA Dark Blue (`#000088`), matching the classic Borland IDE blue screen.
+  - Allows live adjustments of colors (`bgcolor`, `wframecolor`, `buttoncolor`, `framecolor`, `tilecolor`) and `charsize`, complete with color swatches and live window preview.
+  - Real-time terminal resize adaptation with direct ANSI cursor control.
+
+---
+
+## Keyboard Shortcuts
+
+| Shortcut | Action |
+|---|---|
+| `Alt + Enter` | Launch default terminal (`alacritty`) |
+| `Alt + F4` | Close active window |
+| `Alt + Tab` | Cycle window focus |
+| `Shift + F4` | **Cascade** all active windows |
+| `Shift + F5` | **Tile** top 4 active windows |
+| `Alt + P` | Open **Pacal** / Applications menu |
+| `Alt + W` | Open **Window** management menu |
+| `Escape` | Dismiss active menu |
+| `Ctrl + Alt + Backspace` | Exit Pacal WM |
+
+---
+
+## Building and Testing
+
+### Requirements
+- [Free Pascal Compiler](https://www.freepascal.org/) (`fpc` >= 3.2.0)
+- X11 development libraries (`libx11-dev`)
+- [Alacritty](https://alacritty.org/) (recommended default terminal and TUI host; falls back to `xterm`)
+- [Xephyr](https://www.x.org/releases/X11R7.7/doc/man/man1/Xephyr.1.xhtml) (optional, for nested testing)
+
+### Compilation
+```bash
+fpc -O2 pacalwm.pas
+fpc -O2 pacalcfg.pas
+```
+
+### Running in Xephyr (Nested Test Session)
+```bash
+./test-pas.sh
+```
+
+---
+
+## Configuration
+
+Pacal WM stores its user configuration in `~/.pacal.conf`. If missing, it is automatically generated with defaults:
+
+```ini
+# PacalWM configuration file (~/.pacal.conf)
+charsize=10x22
+bgcolor=grey
+wframecolor=blue
+buttoncolor=yellow
+framecolor=white
+tilecolor=random
+```
+
+You can visually edit these parameters at any time by selecting **Window -> Settings...** from the top menu, then applying your changes live with **Window -> Reload config**.
+
+---
+
+## License
+
+Pacal WM is released under the [MIT License](LICENSE).
+
+Copyright (c) 2026 Robert Kuszinger. Contains AI-assisted coding.
