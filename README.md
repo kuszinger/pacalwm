@@ -70,25 +70,29 @@ The name is a beloved double entendre:
 
 | Shortcut | Action |
 |---|---|
-| `Alt + Enter` | Launch default terminal (`alacritty`) |
+| `Alt + Enter` / `Win + Enter` | Launch default terminal (`alacritty`) |
 | `Alt + F4` | Close active window |
 | `Win + Shift + Q` | Close active window (i3 style) |
-| `Alt + Tab` | Cycle window focus |
+| `Alt + Tab` | Cycle window focus (windows on active desktop) |
 | `Win + 1..9` | Switch directly to workspace 1..9 |
 | `Win + Shift + 1..9` | Move focused window to workspace 1..9 and switch to it |
 | `Win + D` | Open Applications launcher (`rofi -show run -theme Indego` if available, or centered Pacal menu) |
-| `Win + C` | **Cascade** all active windows (current desktop) |
-| `Win + E` | **Tile** top 4 active windows (current desktop) |
+| `Win + C` | **Cascade** all active windows (press again to undo/restore positions) |
+| `Win + E` | **Tile** top active windows (press again to undo/restore positions; single window maximizes to `[=]`) |
 | `Win + L` | **Lock screen** (invokes `i3lock` / desktop locker) |
 | `Print` | Fullscreen screenshot directly to clipboard (`image/png`, i3 style) |
 | `Shift + Print` | Area screenshot directly to clipboard (`image/png`, i3 style) |
 | `Win + Shift + S` / `Win + Print` | Area screenshot to file (`~/Pictures/Screenshots`) & copy `@[/path]` reference |
 | `Win + Arrows` | Move focus directionally (closest window in direction) |
+| `Win + Shift + Arrows` | Swap position & size with nearest window in that direction |
 | `Ctrl + Alt + Left/Right` | Switch to previous / next virtual desktop |
-| `Alt + P` | Open **Pacal** / Applications menu |
-| `Alt + W` | Open **Window** management menu |
-| `Alt + H` | Open **Help** menu |
-| `Escape` | Dismiss active menu |
+| `Win + P` | Open **Pacal** / Applications menu |
+| `Win + W` | Open **Window** management menu |
+| `Win + H` | Open **Help** menu |
+| `Arrows` / `Enter` / `Space` | Navigate and trigger menu and submenu items |
+| `Right` / `Left` Arrow | Open submenu / collapse back to parent menu |
+| Dynamic letter keys | Fast single-key activation using glowing unique hotkeys (e.g. `Win+P` -> `O` for Office -> `W` for Writer) |
+| `Escape` | Dismiss active menu or submenu |
 | `Ctrl + Alt + Backspace` | Exit Pacal WM |
 
 ---
