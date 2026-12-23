@@ -108,6 +108,7 @@ var
   FrameColor: culong = VGA_WHITE;
   TileColor: culong = VGA_BLUE;
   TileRandom: Boolean = False;
+  WinDLaunch: string = 'rofi';
 
   TopBarWin: TWindow;
   FontAscent: Integer = 16;
@@ -150,6 +151,8 @@ var
 
 procedure CloseMenus; forward;
 procedure RedrawTopBar; forward;
+procedure SpawnCmd(const cmd: string); forward;
+procedure OpenMainMenu(x, y: Integer); forward;
 
 function GetRandomTileBg: culong;
 // Selects a random dark or normal VGA background color for minimized desktop tiles.
@@ -389,11 +392,55 @@ begin
         NumDesktops := StrToIntDef(V, 4);
         if NumDesktops < 1 then NumDesktops := 1;
         if NumDesktops > 8 then NumDesktops := 8;
+      end
+      else if K = 'windlaunch' then
+      begin
+        if (V = 'pacal') or (V = 'rofi') then
+          WinDLaunch := V;
       end;
     end;
   finally
     SL.Free;
   end;
+end;
+
+function HasProgram(const name: string): Boolean;
+// Checks if an executable is present in PATH or by full path.
+var
+  paths, p: string;
+  idx: Integer;
+begin
+  if Pos('/', name) > 0 then
+    Exit(FileExists(name));
+  paths := GetEnvironmentVariable('PATH');
+  while Length(paths) > 0 do
+  begin
+    idx := Pos(':', paths);
+    if idx > 0 then
+    begin
+      p := Copy(paths, 1, idx - 1);
+      Delete(paths, 1, idx);
+    end
+    else
+    begin
+      p := paths;
+      paths := '';
+    end;
+    if (p <> '') and FileExists(p + '/' + name) then
+      Exit(True);
+  end;
+  Result := False;
+end;
+
+procedure LaunchWinD;
+// Launches application selector: invokes rofi if configured and available,
+// falling back to centered Pacal main menu.
+begin
+  CloseMenus;
+  if (WinDLaunch = 'rofi') and HasProgram('rofi') then
+    SpawnCmd('rofi -show run -theme Indego')
+  else
+    OpenMainMenu((ScrW - 320) div 2, (ScrH - 360) div 2);
 end;
 
 procedure SpawnCmd(const cmd: string);
@@ -2340,6 +2387,7 @@ var
   Tv: TTimeVal;
   LastTick: TDateTime;
   cx, cy, idx, nx, ny, nw, nh, dx, dy, i: Integer;
+  fw, fh, maxW, maxH, maxX, maxY: Integer;
   attr: TXWindowAttributes;
   ks: TKeySym;
 begin
@@ -2510,19 +2558,43 @@ begin
                 else
                   Frames[idx].TileBg := TileColor;
 
-                nx := attr.x; if nx < 20 then nx := 20;
-                ny := attr.y; if ny < CharH + 10 then ny := CharH + 10;
-                nw := attr.width; if nw < 160 then nw := 160;
-                nh := attr.height; if nh < 100 then nh := 100;
+                // Clamp initial size so window does not exceed available screen area
+                maxW := ScrW - 20;
+                maxH := ScrH - CharH - 20;
+                if maxW < 160 then maxW := 160;
+                if maxH < 100 then maxH := 100;
+
+                nw := attr.width;
+                nh := attr.height;
+                if nw + BORDER_SIDE * 2 > maxW then nw := maxW - BORDER_SIDE * 2;
+                if nh + TitleH + BORDER_BOTTOM > maxH then nh := maxH - TitleH - BORDER_BOTTOM;
+                if nw < 160 then nw := 160;
+                if nh < 100 then nh := 100;
+
+                fw := nw + BORDER_SIDE * 2;
+                fh := nh + TitleH + BORDER_BOTTOM;
+
+                // Place window randomly on screen, ensuring lower-right corner is fully visible
+                maxX := ScrW - fw;
+                maxY := ScrH - fh;
+                if maxX <= 20 then
+                  nx := 20
+                else
+                  nx := 20 + Random(maxX - 20);
+
+                if maxY <= CharH + 6 then
+                  ny := CharH + 6
+                else
+                  ny := (CharH + 6) + Random(maxY - (CharH + 6));
 
                 Frames[idx].ShadowWin := XCreateSimpleWindow(
                   Dpy, Root, nx + CharW, ny + CharH,
-                  nw + BORDER_SIDE * 2, nh + TitleH + BORDER_BOTTOM, 0, 0, VGA_BLACK);
+                  fw, fh, 0, 0, VGA_BLACK);
                 XMapWindow(Dpy, Frames[idx].ShadowWin);
 
                 Frames[idx].FrameWin := XCreateSimpleWindow(
                   Dpy, Root, nx, ny,
-                  nw + BORDER_SIDE * 2, nh + TitleH + BORDER_BOTTOM, 0, 0, WFrameColor);
+                  fw, fh, 0, 0, WFrameColor);
                 XSelectInput(Dpy, Frames[idx].FrameWin,
                   SubstructureRedirectMask or SubstructureNotifyMask or
                   ExposureMask or ButtonPressMask or ButtonReleaseMask or PointerMotionMask);
@@ -2800,10 +2872,7 @@ begin
             else if (ks = XK_l) and ((Ev.xkey.state and Mod4Mask) <> 0) then
               LockScreen
             else if (ks = XK_d) and ((Ev.xkey.state and Mod4Mask) <> 0) then
-            begin
-              CloseMenus;
-              OpenMainMenu((ScrW - 320) div 2, (ScrH - 360) div 2);
-            end
+              LaunchWinD
             else if (ks >= XK_1) and (ks <= XK_9) and ((Ev.xkey.state and (Mod4Mask or ShiftMask)) = (Mod4Mask or ShiftMask)) then
             begin
               idx := 1 + (ks - XK_1);

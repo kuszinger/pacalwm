@@ -54,7 +54,7 @@ The name is a beloved double entendre:
 - **Built-in TUI Configuration Utility (`pacalcfg`):**
   - Standalone character-mode settings program written in Free Pascal.
   - Runs in rich 24-bit truecolor VGA Dark Blue (`#000088`), matching the classic Borland IDE blue screen.
-  - Allows live adjustments of colors (`bgcolor`, `wframecolor`, `buttoncolor`, `framecolor`, `tilecolor`) and `charsize`, complete with color swatches and live window preview.
+  - Allows live adjustments of colors (`bgcolor`, `wframecolor`, `buttoncolor`, `framecolor`, `tilecolor`), `charsize`, `desktops`, and the `Win + D` application launcher (`windlaunch`: `rofi` or `pacal`), complete with color swatches and live window preview.
   - Real-time terminal resize adaptation with direct ANSI cursor control.
 - **Screenshot Utility (`pacalshot`):**
   - Lightweight screenshot companion utility installed to `/usr/bin/pacalshot`.
@@ -76,7 +76,7 @@ The name is a beloved double entendre:
 | `Alt + Tab` | Cycle window focus |
 | `Win + 1..9` | Switch directly to workspace 1..9 |
 | `Win + Shift + 1..9` | Move focused window to workspace 1..9 and switch to it |
-| `Win + D` | Open Applications launcher popup in center of screen |
+| `Win + D` | Open Applications launcher (`rofi -show run -theme Indego` if available, or centered Pacal menu) |
 | `Win + C` | **Cascade** all active windows (current desktop) |
 | `Win + E` | **Tile** top 4 active windows (current desktop) |
 | `Win + L` | **Lock screen** (invokes `i3lock` / desktop locker) |

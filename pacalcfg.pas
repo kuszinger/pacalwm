@@ -87,7 +87,12 @@ const
     '10x22', '8x16', '9x15', '8x14', '6x13'
   );
 
-  NUM_FIELDS = 7;
+  NUM_WIND_MODES = 2;
+  WIND_MODES: array[0..NUM_WIND_MODES - 1] of string = (
+    'rofi', 'pacal'
+  );
+
+  NUM_FIELDS = 8;
   FIELD_LABELS: array[0..NUM_FIELDS - 1] of string = (
     'Background (bgcolor)',
     'Active Window (wframecolor)',
@@ -95,7 +100,8 @@ const
     'Border & Text (framecolor)',
     'Minimized Tile (tilecolor)',
     'Cell Size (charsize)',
-    'Virtual Desktops (desktops)'
+    'Virtual Desktops (desktops)',
+    'Win+D Launcher (windlaunch)'
   );
 
 type
@@ -116,6 +122,7 @@ var
   ValTileColor: Integer = 1;   // 'blue' (16 = 'random')
   ValCharSize: Integer = 0;    // '10x22'
   ValDesktops: Integer = 4;    // 1..8
+  ValWinDLaunch: Integer = 0;  // 0='rofi', 1='pacal'
 
   SelectedField: Integer = 0;
   ConfigPath: string;
@@ -176,6 +183,18 @@ begin
   Result := 0;
 end;
 
+function WinDModeIndex(const s: string): Integer;
+// Maps Win+D launcher string ('rofi' or 'pacal') to index.
+var
+  i: Integer;
+  k: string;
+begin
+  k := LowerCase(Trim(s));
+  for i := 0 to NUM_WIND_MODES - 1 do
+    if WIND_MODES[i] = k then Exit(i);
+  Result := 0;
+end;
+
 procedure LoadConfig;
 // Reads ~/.pacal.conf and extracts user settings into active program variables.
 // If the configuration file does not exist, defaults are preserved.
@@ -209,7 +228,8 @@ begin
         ValDesktops := StrToIntDef(v, 4);
         if ValDesktops < 1 then ValDesktops := 1;
         if ValDesktops > 8 then ValDesktops := 8;
-      end;
+      end
+      else if k = 'windlaunch' then ValWinDLaunch := WinDModeIndex(v);
     end;
   finally
     SL.Free;
@@ -241,6 +261,7 @@ begin
     SL.Add('framecolor=' + COLOR_NAMES[ValFrameColor]);
     SL.Add('tilecolor=' + tileStr);
     SL.Add('desktops=' + IntToStr(ValDesktops));
+    SL.Add('windlaunch=' + WIND_MODES[ValWinDLaunch]);
     SL.SaveToFile(ConfigPath);
   finally
     SL.Free;
@@ -311,6 +332,7 @@ begin
       end;
     5: valStr := CHARSIZES[ValCharSize];
     6: valStr := IntToStr(ValDesktops);
+    7: valStr := WIND_MODES[ValWinDLaunch];
   end;
 
   MoveTo(2, y);
@@ -349,7 +371,7 @@ var
   previewY: Integer;
   hasSideBySide: Boolean;
 begin
-  previewY := 12;
+  previewY := 13;
   if previewY + 6 >= TermRows then Exit;
 
   hasSideBySide := (TermCols >= 76);
@@ -435,6 +457,7 @@ begin
         if ValDesktops < 1 then ValDesktops := 8;
         if ValDesktops > 8 then ValDesktops := 1;
       end;
+    7: ValWinDLaunch := (ValWinDLaunch + delta + NUM_WIND_MODES) mod NUM_WIND_MODES;
   end;
 end;
 
