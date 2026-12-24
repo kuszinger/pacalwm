@@ -606,6 +606,11 @@ begin
               dy := Ev.xmotion.y_root - DragStartY;
               if DragMode = 1 then
               begin
+                if Frames[DragIdx].Maximized and ((dx <> 0) or (dy <> 0)) then
+                begin
+                  Frames[DragIdx].Maximized := False;
+                  RedrawFrame(DragIdx);
+                end;
                 nx := ((DragOrigX + dx) div CharW) * CharW;
                 ny := ((DragOrigY + dy) div CharH) * CharH;
                 if ny < CharH then ny := CharH;
@@ -615,6 +620,8 @@ begin
               end
               else if DragMode = 2 then
               begin
+                if Frames[DragIdx].Maximized and ((dx <> 0) or (dy <> 0)) then
+                  Frames[DragIdx].Maximized := False;
                 nw := ((DragOrigX + dx) div CharW) * CharW;
                 nh := ((DragOrigY + dy) div CharH) * CharH;
                 ResizeFrame(DragIdx, nw, nh);
