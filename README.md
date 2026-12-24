@@ -179,8 +179,4 @@ You can visually edit these parameters at any time by selecting **Window -> Sett
 
 Pacal WM is released under the [MIT License](LICENSE).
 
-## To be done
-- Adding Alt + dynamic shortcuts to navigate "system menus", create them dynamically for app menus.
-- Opening windows stretching over right and bottom edges needs to be resized automatically to put LR corner on screen.
-
 *Copyright (c) 2026 Contributors. Contains AI-assisted coding.*
