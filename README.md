@@ -74,17 +74,27 @@ The name is a beloved double entendre:
 ```bash
 make check-deps
 make all
-sudo make install   # installs pacalwm, pacalcfg, pacalshot, pacalwm-session, and xsession entry
+sudo make install   # installs pacalwm, pacalcfg, pacalshot, pacalabout, pacalwm-session, and xsession entry
 ```
 
 To uninstall: `sudo make uninstall`. On Arch/Manjaro, you can also build with `makepkg -si`.
 
 ### Optional Helper Programs
-Pacal WM works out of the box, and automatically integrates with these tools if installed:
-- **ASCII/ANSI backgrounds:** `chafa` (recommended for `truecolor`), `img2txt` (`libcaca`), or `jp2a`, plus `imagemagick` (`magick`/`convert`) for per-display stretching.
-- **Settings file picker (`pacalcfg`):** `dialog`, `zenity`, or `kdialog` (falls back to a terminal path prompt).
-- **Screenshots (`pacalshot`):** `maim`, `scrot`, or `imagemagick` (`import`), plus `xclip` and `notify-send` (`libnotify`).
-- **Desktop & session helpers:** `xrandr` (multi-display), `rofi` (`Win+D`), `pactl` (volume), `snixembed` (D-Bus systray), `nmtui` / `nm-applet`, `dunst`, `i3lock`, `xfce4-power-manager`.
+Pacal WM works out of the box and automatically integrates with these tools if installed. You can also view their live installed/missing status anytime via **Help → About** (`pacalabout`). Listed in usage/fallback order:
+
+- **Terminal:** `alacritty` → `uxterm` → `xterm`
+- **App launcher (`Win+D`):** `rofi` → built-in Pacal menu
+- **Multi-display:** `xrandr`
+- **Image converter (per-display stretching):** `magick` (`imagemagick`) → `convert` → `gm` (`graphicsmagick`)
+- **Img2ASCII converter (backgrounds):** `chafa` (recommended for `truecolor`) → `img2txt` (`libcaca`) → `jp2a`
+- **File picker (`pacalcfg`):** `dialog` → `zenity` → `kdialog` (falls back to terminal path prompt)
+- **Screenshot capture (`pacalshot`):** `maim` → `scrot` → `import` (`imagemagick`)
+- **Clipboard & notifications:** `xclip`, `notify-send` (`libnotify`)
+- **Volume control:** `pactl`
+- **Network manager:** `nmtui`, `nm-applet`
+- **Systray bridge:** `snixembed`
+- **Screen locker (`Win+L`):** `i3lock` → `qdbus` → `loginctl` → `xflock4` → `gnome-screensaver-command` → `slock` → `xscreensaver-command`
+- **Session daemons:** `dunst`, `xfce4-power-manager`, `xrdb`
 
 Once installed, **Pacal WM** appears in your login manager (SDDM, LightDM, GDM). `pacalwm-session` automatically starts a Polkit agent, `dunst`, `nm-applet`, `xfce4-power-manager`, loads `~/.Xresources`, and runs `~/.config/pacalwm/autostart` if executable.
 
