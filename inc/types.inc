@@ -102,8 +102,7 @@ var
   FontW: Integer = 10;
   TextBaseY: Integer = 16;
   ActiveMenuTag: Integer = 0; // 0=none, 1=Pacal, 2=Window, 3=Help
-  AboutWin: TWindow = 0;
-  AboutOpen: Boolean = False;
+
   NumDesktops: Integer = 4;
   CurrentDesktop: Integer = 1;
   DskX: Integer = 202;
@@ -173,7 +172,7 @@ procedure DoTile; forward;
 procedure LockScreen; forward;
 procedure ShutdownWM; forward;
 procedure ShowAboutDialog; forward;
-procedure CloseAbout; forward;
+
 procedure SetFullscreen(idx: Integer; enable: Boolean); forward;
 procedure DetectMonitors; forward;
 function GetBarMonIdx: Integer; forward;

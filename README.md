@@ -1,4 +1,4 @@
-# Pacal WM
+# Pacal WM v0.90b
 
 ![Pacal WM Desktop with ASCII/ANSI Art Background](screenshots/pacalwm_ansi.png)
 
@@ -34,7 +34,10 @@ The name is a beloved double entendre:
   - **Tile (`Win+E`):** Tiles up to the 4 most recently used windows on the active display (1: maximize, 2: 50/50 split, 3: 2+1, 4: 2×2 grid; press again to restore).
   - **Desktop Tiles:** Minimized windows become bottom-edge tiles in filtered high-contrast VGA tones.
 - **Application Launcher & Text Rendering:**
-  - Dynamic XDG `.desktop` scanner (`Terminal=true` apps automatically open in `alacritty`), with clean Latin-1 / Eastern European diacritic mapping for Pacal WM's own UI bitmap fonts (without altering your system locale or app UTF-8 rendering).
+  - Dynamic XDG `.desktop` scanner (`Terminal=true` apps automatically open in `alacritty`, falling back to `uxterm` / `xterm`), with clean Latin-1 / Eastern European diacritic mapping for Pacal WM's own UI bitmap fonts.
+
+  > [!NOTE]
+  > This UTF-8 → Latin-1 handling applies **strictly and exclusively to Pacal WM's own internal UI text elements** (window titlebars, top bar status, menus, and dialogs). It does **not** modify system locale, environment variables, or application rendering: all your applications (browsers, terminals, text editors, office suites) run with full native UTF-8 support and your system's language settings untouched!
 - **Graceful Exit:**
   - Clean shutdown asks open windows to save/close and dynamically terminates systray-parked applications.
 - **Built-in TUI Configuration Utility (`pacalcfg`) & Screenshot Utility (`pacalshot`):**
@@ -66,7 +69,7 @@ The name is a beloved double entendre:
 
 ## Building and Installing
 
-**Requirements:** `fpc` (>= 3.2.0), `libx11-dev`, `alacritty` (or `xterm`), and `Xephyr` (optional, for nested testing via `./test-pas.sh`).
+**Requirements:** `fpc` (>= 3.2.0), `libx11-dev`, `alacritty` (falls back to `uxterm` / `xterm`), and `Xephyr` (optional, for nested testing via `./test-pas.sh`).
 
 ```bash
 make check-deps

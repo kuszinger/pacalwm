@@ -359,7 +359,7 @@ begin
             begin
               Seen.Add(nm);
               if isTerminal or (Pos('ConsoleOnly', cats) > 0) then
-                ex := 'alacritty -e ' + ex;
+                ex := 'alacritty -e ' + ex + ' 2>/dev/null || uxterm -e ' + ex + ' 2>/dev/null || xterm -e ' + ex;
 
               catName := MapCategory(cats);
               cIdx := GetCatIdx(catName);
@@ -696,7 +696,7 @@ begin
     sl.Text := outStr;
     SetLength(SubMenu.Items, 2 + sl.Count);
     SubMenu.Items[0].LabelStr := 'Configure...';
-    SubMenu.Items[0].CmdStr := 'alacritty -e nmtui';
+    SubMenu.Items[0].CmdStr := 'alacritty -e nmtui 2>/dev/null || uxterm -e nmtui 2>/dev/null || xterm -e nmtui';
     SubMenu.Items[0].ShortcutStr := '';
     SubMenu.Items[0].Action := maExec;
     SubMenu.Items[0].SubIdx := 0;
@@ -780,7 +780,7 @@ begin
     maTerm:
       begin
         CloseMenus;
-        SpawnCmd('alacritty');
+        SpawnCmd('alacritty 2>/dev/null || uxterm 2>/dev/null || xterm');
       end;
     maCloseWin:
       begin

@@ -1091,7 +1091,7 @@ begin
     cfgBin := GetEnvironmentVariable('HOME') + '/dev/tpwm/pacalcfg';
   if not FileExists(cfgBin) then
     cfgBin := 'pacalcfg';
-  SpawnCmd('alacritty --title "PacalWM Settings" -o window.dimensions.columns=90 -o window.dimensions.lines=28 -e "' + cfgBin + '" 2>/dev/null || xterm -geometry 90x28 -title "PacalWM Settings" -e "' + cfgBin + '"');
+  SpawnCmd('alacritty --title "PacalWM Settings" -o window.dimensions.columns=90 -o window.dimensions.lines=28 -e "' + cfgBin + '" 2>/dev/null || uxterm -geometry 90x28 -title "PacalWM Settings" -e "' + cfgBin + '" 2>/dev/null || xterm -geometry 90x28 -title "PacalWM Settings" -e "' + cfgBin + '"');
 end;
 
 procedure ReloadConfiguration;

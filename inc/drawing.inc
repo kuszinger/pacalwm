@@ -315,115 +315,21 @@ begin
   DrawTextStr(TopBarWin, MenuGC, InfoX, TextBaseY, infoStr);
 end;
 
-procedure CloseAbout;
-// Dismisses the About tribute dialog if currently displayed.
-begin
-  if AboutOpen then
-  begin
-    XDestroyWindow(Dpy, AboutWin);
-    AboutOpen := False;
-    if (FocusedIdx >= 0) and (FocusedIdx <= High(Frames)) and not Frames[FocusedIdx].Minimized then
-      XSetInputFocus(Dpy, Frames[FocusedIdx].Client, RevertToPointerRoot, CurrentTime)
-    else
-      XSetInputFocus(Dpy, Root, RevertToPointerRoot, CurrentTime);
-  end;
-end;
-
-procedure RedrawAbout;
-// Renders the retro Turbo Vision / Borland style About dialog with double borders, drop shadow, and centered text.
-var
-  bw, bh: Integer;
-
-  procedure DrawCentered(y: Integer; const s: string; col: culong);
-  var
-    cx: Integer;
-  begin
-    cx := (bw - Length(s) * CharW) div 2;
-    if cx < 10 then cx := 10;
-    XSetForeground(Dpy, MenuGC, col);
-    DrawTextStr(AboutWin, MenuGC, cx, y, s);
-  end;
-
-begin
-  if not AboutOpen then Exit;
-  bw := 480 - 8;
-  bh := 270 - 8;
-
-  // Drop shadow
-  XSetForeground(Dpy, MenuGC, VGA_DARK_GRAY);
-  XFillRectangle(Dpy, AboutWin, MenuGC, 8, bh, bw, 8);
-  XFillRectangle(Dpy, AboutWin, MenuGC, bw, 8, 8, bh);
-
-  // Dialog body
-  XSetForeground(Dpy, MenuGC, VGA_BLUE);
-  XFillRectangle(Dpy, AboutWin, MenuGC, 0, 0, bw, bh);
-
-  // Double border
-  XSetForeground(Dpy, MenuGC, VGA_WHITE);
-  XDrawRectangle(Dpy, AboutWin, MenuGC, 2, 2, bw - 5, bh - 5);
-  XDrawRectangle(Dpy, AboutWin, MenuGC, 4, 4, bw - 9, bh - 9);
-
-  // Close gadget [■] in top-left
-  XSetForeground(Dpy, MenuGC, VGA_WHITE);
-  DrawTextStr(AboutWin, MenuGC, 10, 18, '[');
-  XSetForeground(Dpy, MenuGC, VGA_YELLOW);
-  XFillRectangle(Dpy, AboutWin, MenuGC, 18, 10, 6, 7);
-  XSetForeground(Dpy, MenuGC, VGA_WHITE);
-  DrawTextStr(AboutWin, MenuGC, 25, 18, ']');
-
-  // Title bar text
-  DrawCentered(18, 'Pacal WM v0.12b', VGA_YELLOW);
-
-  // Separator below title
-  XSetForeground(Dpy, MenuGC, VGA_CYAN);
-  XDrawLine(Dpy, AboutWin, MenuGC, 6, 26, bw - 7, 26);
-
-  // Subtitle
-  DrawCentered(52, 'a Turbo Vision tribute', VGA_CYAN);
-
-  // Separator
-  XSetForeground(Dpy, MenuGC, VGA_DARK_GRAY);
-  XDrawLine(Dpy, AboutWin, MenuGC, 20, 68, bw - 21, 68);
-
-  // Info lines
-  DrawCentered(96, '2026-2026', VGA_WHITE);
-  DrawCentered(122, 'Released under the MIT License', VGA_WHITE);
-  DrawCentered(148, 'https://github.com/kuszinger/pacalwm', VGA_GREEN);
-  DrawCentered(174, 'Built on: Free Pascal 3.2.2 & libX11 (x86_64)', VGA_GRAY);
-
-  // Separator
-  XSetForeground(Dpy, MenuGC, VGA_DARK_GRAY);
-  XDrawLine(Dpy, AboutWin, MenuGC, 20, 194, bw - 21, 194);
-
-  // [ OK ] Button with drop shadow
-  XSetForeground(Dpy, MenuGC, VGA_BLACK);
-  XFillRectangle(Dpy, AboutWin, MenuGC, (bw - 100) div 2 + 3, bh - 32 + 3, 100, 22);
-  XSetForeground(Dpy, MenuGC, VGA_CYAN);
-  XFillRectangle(Dpy, AboutWin, MenuGC, (bw - 100) div 2, bh - 32, 100, 22);
-  XSetForeground(Dpy, MenuGC, VGA_BLACK);
-  DrawTextStr(AboutWin, MenuGC, (bw - 100) div 2 + 18, bh - 16, '[  OK  ]');
-end;
-
 procedure ShowAboutDialog;
-// Displays the retro Borland / Turbo Vision tribute modal dialog centered on the screen.
+// Launches the scrollable About & Helper Status viewer (pacalabout) inside a 92x34 terminal.
 var
-  w, h, x, y: Integer;
+  aboutBin: string;
 begin
-  CloseAbout;
-  w := 480;
-  h := 270;
-  x := (ScrW - w) div 2;
-  y := (ScrH - h) div 2;
-  if x < 0 then x := 0;
-  if y < 0 then y := 0;
+  if FileExists('/usr/bin/pacalabout') then
+    aboutBin := '/usr/bin/pacalabout'
+  else if FileExists(ExtractFilePath(ParamStr(0)) + 'pacalabout') then
+    aboutBin := ExtractFilePath(ParamStr(0)) + 'pacalabout'
+  else
+    aboutBin := 'pacalabout';
 
-  AboutWin := XCreateSimpleWindow(Dpy, Root, x, y, w, h, 0, 0, VGA_BLUE);
-  XSelectInput(Dpy, AboutWin, ExposureMask or ButtonPressMask or KeyPressMask);
-  XMapWindow(Dpy, AboutWin);
-  XRaiseWindow(Dpy, AboutWin);
-  XSetInputFocus(Dpy, AboutWin, RevertToPointerRoot, CurrentTime);
-  AboutOpen := True;
-  RedrawAbout;
+  SpawnCmd('alacritty --title "About Pacal WM" -o window.dimensions.columns=92 -o window.dimensions.lines=34 -e "' + aboutBin + '" 2>/dev/null || ' +
+           'uxterm -geometry 92x34 -title "About Pacal WM" -e "' + aboutBin + '" 2>/dev/null || ' +
+           'xterm -geometry 92x34 -title "About Pacal WM" -e "' + aboutBin + '"');
 end;
 
 function Ansi16ToVga(idx: Integer): culong;

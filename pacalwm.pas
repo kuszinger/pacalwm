@@ -322,8 +322,16 @@ begin
                 if maxX < M.X + 20 then maxX := M.X + 20;
                 if maxY < topY + 6 then maxY := topY + 6;
 
-                nx := (M.X + 20) + Random(maxX - (M.X + 20) + 1);
-                ny := (topY + 6) + Random(maxY - (topY + 6) + 1);
+                if Frames[idx].Title = 'About Pacal WM' then
+                begin
+                  nx := M.X + (M.W - fw) div 2;
+                  ny := topY + ((M.Y + M.H - topY) - fh) div 2;
+                end
+                else
+                begin
+                  nx := (M.X + 20) + Random(maxX - (M.X + 20) + 1);
+                  ny := (topY + 6) + Random(maxY - (topY + 6) + 1);
+                end;
                 if nx + fw > M.X + M.W then nx := M.X + M.W - fw;
                 if ny + fh > M.Y + M.H then ny := M.Y + M.H - fh;
                 if nx < M.X then nx := M.X;
@@ -458,7 +466,6 @@ begin
           if Ev.xexpose.count = 0 then
           begin
             if Ev.xexpose.window = TopBarWin then RedrawTopBar
-            else if AboutOpen and (Ev.xexpose.window = AboutWin) then RedrawAbout
             else if SubMenuOpen and (Ev.xexpose.window = SubMenu.Win) then RedrawPopup(SubMenu)
             else if MenuOpen and (Ev.xexpose.window = MainMenu.Win) then RedrawPopup(MainMenu)
             else
@@ -484,11 +491,6 @@ begin
           end;
         ButtonPress:
           begin
-            if AboutOpen then
-            begin
-              CloseAbout;
-            end
-            else
             begin
               idx := FindByClient(Ev.xbutton.window);
               if idx >= 0 then
@@ -660,12 +662,7 @@ begin
                 Continue;
             end;
 
-            if AboutOpen then
-            begin
-              if (ks = XK_Return) or (ks = XK_Escape) or (ks = XK_space) then
-                CloseAbout;
-            end
-            else if (ks = XK_BackSpace) and ((Ev.xkey.state and (ControlMask or Mod1Mask)) = (ControlMask or Mod1Mask)) then
+            if (ks = XK_BackSpace) and ((Ev.xkey.state and (ControlMask or Mod1Mask)) = (ControlMask or Mod1Mask)) then
               ShutdownWM
             else if (ks = XK_Left) and ((Ev.xkey.state and (ControlMask or Mod1Mask)) = (ControlMask or Mod1Mask)) then
             begin
@@ -752,7 +749,7 @@ begin
             else if (ks = XK_h) and ((Ev.xkey.state and Mod4Mask) <> 0) then
               OpenHelpMenu(Monitors[GetBarMonIdx].X + 140, Monitors[GetBarMonIdx].Y + CharH)
             else if (ks = XK_Return) and (((Ev.xkey.state and Mod1Mask) <> 0) or ((Ev.xkey.state and Mod4Mask) <> 0)) then
-              SpawnCmd('alacritty')
+              SpawnCmd('alacritty 2>/dev/null || uxterm 2>/dev/null || xterm')
             else if (ks = XK_F4) and ((Ev.xkey.state and Mod1Mask) <> 0) and (FocusedIdx >= 0) then
               CloseFrame(FocusedIdx)
             else if (ks = XK_q) and ((Ev.xkey.state and (Mod4Mask or ShiftMask)) = (Mod4Mask or ShiftMask)) and (FocusedIdx >= 0) then
