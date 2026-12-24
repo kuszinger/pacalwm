@@ -318,6 +318,10 @@ begin
   begin
     XDestroyWindow(Dpy, AboutWin);
     AboutOpen := False;
+    if (FocusedIdx >= 0) and (FocusedIdx <= High(Frames)) and not Frames[FocusedIdx].Minimized then
+      XSetInputFocus(Dpy, Frames[FocusedIdx].Client, RevertToPointerRoot, CurrentTime)
+    else
+      XSetInputFocus(Dpy, Root, RevertToPointerRoot, CurrentTime);
   end;
 end;
 
@@ -413,6 +417,7 @@ begin
   XSelectInput(Dpy, AboutWin, ExposureMask or ButtonPressMask or KeyPressMask);
   XMapWindow(Dpy, AboutWin);
   XRaiseWindow(Dpy, AboutWin);
+  XSetInputFocus(Dpy, AboutWin, RevertToPointerRoot, CurrentTime);
   AboutOpen := True;
   RedrawAbout;
 end;

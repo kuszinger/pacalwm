@@ -809,6 +809,49 @@ begin
   end;
 end;
 
+procedure SwitchTopMenu(dir, prevHover: Integer);
+// Switches between top-level menus (1=Pacal, 2=Window, 3=Help) on Left/Right arrow navigation,
+// preserving the approximate vertical item index.
+var
+  nextTag, idx, i: Integer;
+begin
+  if (ActiveMenuTag < 1) or (ActiveMenuTag > 3) then Exit;
+  nextTag := ActiveMenuTag + dir;
+  if nextTag < 1 then nextTag := 3;
+  if nextTag > 3 then nextTag := 1;
+
+  case nextTag of
+    1: OpenMainMenu(8, CharH);
+    2: OpenWindowMenu(68, CharH);
+    3: OpenHelpMenu(140, CharH);
+  end;
+
+  if Length(MainMenu.Items) > 0 then
+  begin
+    idx := prevHover;
+    if idx < 0 then idx := 0;
+    if idx > High(MainMenu.Items) then idx := High(MainMenu.Items);
+    if (MainMenu.Items[idx].Action = maSep) or (MainMenu.Items[idx].Action = maNoop) then
+    begin
+      for i := idx + 1 to High(MainMenu.Items) do
+        if (MainMenu.Items[i].Action <> maSep) and (MainMenu.Items[i].Action <> maNoop) then
+        begin
+          idx := i;
+          Break;
+        end;
+      if (MainMenu.Items[idx].Action = maSep) or (MainMenu.Items[idx].Action = maNoop) then
+        for i := idx - 1 downto 0 do
+          if (MainMenu.Items[i].Action <> maSep) and (MainMenu.Items[i].Action <> maNoop) then
+          begin
+            idx := i;
+            Break;
+          end;
+    end;
+    MainMenu.Hover := idx;
+    RedrawPopup(MainMenu);
+  end;
+end;
+
 function HandleMenuKey(var m: TPopupMenu; ks: TKeySym): Boolean;
 // Handles keyboard navigation (Arrows, Enter, Escape, Hotkey letters) within an active popup menu.
 // Returns True if the key was consumed by the menu.
@@ -854,22 +897,38 @@ begin
       Exit(True);
     end;
   end
-  else if (ks = XK_Right) and not m.IsSubmenu then
+  else if ks = XK_Right then
   begin
-    if (m.Hover >= 0) and (m.Hover <= High(m.Items)) and (m.Items[m.Hover].Action = maSubmenu) then
+    if not m.IsSubmenu then
     begin
-      OpenSubmenu(m.X + m.W - 8, m.Y + 8 + m.Hover * m.RowH, m.Items[m.Hover].SubIdx);
-      if SubMenuOpen and (Length(SubMenu.Items) > 0) then
+      if (m.Hover >= 0) and (m.Hover <= High(m.Items)) and (m.Items[m.Hover].Action = maSubmenu) then
       begin
-        SubMenu.Hover := 0;
-        RedrawPopup(SubMenu);
+        OpenSubmenu(m.X + m.W - 8, m.Y + 8 + m.Hover * m.RowH, m.Items[m.Hover].SubIdx);
+        if SubMenuOpen and (Length(SubMenu.Items) > 0) then
+        begin
+          SubMenu.Hover := 0;
+          RedrawPopup(SubMenu);
+        end;
+        Exit(True);
+      end
+      else
+      begin
+        SwitchTopMenu(1, m.Hover);
+        Exit(True);
       end;
+    end
+    else
+    begin
+      SwitchTopMenu(1, MainMenu.Hover);
       Exit(True);
     end;
   end
-  else if (ks = XK_Left) and m.IsSubmenu then
+  else if ks = XK_Left then
   begin
-    CloseSubmenu;
+    if m.IsSubmenu then
+      CloseSubmenu
+    else
+      SwitchTopMenu(-1, m.Hover);
     Exit(True);
   end
   else if (ks >= XK_a) and (ks <= XK_z) or (ks >= XK_A) and (ks <= XK_Z) or (ks >= XK_0) and (ks <= XK_9) then

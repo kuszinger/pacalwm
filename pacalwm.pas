@@ -50,6 +50,8 @@ var
   ks: TKeySym;
   supportedAtoms: array[0..1] of TAtom;
   kc: TKeyCode;
+  wmCheckAtom, wmNameAtom, utf8Atom: TAtom;
+  wmNameStr: string;
 begin
   // Main entry point and event loop of PacalWM.
   // Connects to X11, configures error handling, grabs global hotkeys, creates the top status bar,
@@ -157,7 +159,6 @@ begin
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_w), Mod4Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_h), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_h), Mod4Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
-  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Escape), 0, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_q), Mod4Mask or ShiftMask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_q), Mod4Mask or ShiftMask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Left), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
@@ -234,6 +235,15 @@ begin
 
   TopBarWin := XCreateSimpleWindow(Dpy, Root, 0, 0, ScrW, CharH, 0, 0, VGA_GRAY);
   XSelectInput(Dpy, TopBarWin, ExposureMask or ButtonPressMask or SubstructureNotifyMask);
+
+  // Advertise EWMH WM identity so GTK3/Firefox trusts _NET_SUPPORTED
+  wmCheckAtom := XInternAtom(Dpy, '_NET_SUPPORTING_WM_CHECK', False);
+  wmNameAtom := XInternAtom(Dpy, '_NET_WM_NAME', False);
+  utf8Atom := XInternAtom(Dpy, 'UTF8_STRING', False);
+  XChangeProperty(Dpy, Root, wmCheckAtom, 33 {XA_WINDOW}, 32, PropModeReplace, @TopBarWin, 1);
+  XChangeProperty(Dpy, TopBarWin, wmCheckAtom, 33 {XA_WINDOW}, 32, PropModeReplace, @TopBarWin, 1);
+  wmNameStr := 'PacalWM';
+  XChangeProperty(Dpy, TopBarWin, wmNameAtom, utf8Atom, 8, PropModeReplace, PByte(PChar(wmNameStr)), Length(wmNameStr));
   InitSystray;
   XMapWindow(Dpy, TopBarWin);
   RedrawTopBar;
