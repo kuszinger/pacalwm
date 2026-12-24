@@ -1,6 +1,6 @@
 # Pacal WM
 
-![Pacal WM Desktop with ASCII/ANSI Art Background](screenshots/pacalwm_desktop.png)
+![Pacal WM Desktop with ASCII/ANSI Art Background](screenshots/pacalwm_ansi.png)
 
 **Pacal WM** is a lightweight, retro X11 window manager written in Free Pascal. It pays homage to the legendary Borland Turbo Pascal 7.0 / Turbo Vision text-mode desktop environments and early PC text-mode windowing systems under DOS. Rather than confining retro aesthetics to a terminal emulator, Pacal WM brings authentic 16-color VGA palettes, character-cell-aligned geometry, double-line window frames, text-mode drop shadows, desktop icon tiles for minimized applications, and keyboard-hotkey-driven menus directly to X11.
 
