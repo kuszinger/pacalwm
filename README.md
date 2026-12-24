@@ -1,6 +1,6 @@
 # Pacal WM
 
-![Pacal WM in Action - Tiling Mode with Settings and Midnight Commander](screenshots/pacalwmshot_2.png)
+![Pacal WM Desktop with ASCII/ANSI Art Background](screenshots/pacalwm_desktop.png)
 
 **Pacal WM** is a lightweight, retro X11 window manager written in Free Pascal. It pays homage to the legendary Borland Turbo Pascal 7.0 / Turbo Vision text-mode desktop environments and early PC text-mode windowing systems under DOS. Rather than confining retro aesthetics to a terminal emulator, Pacal WM brings authentic 16-color VGA palettes, character-cell-aligned geometry, double-line window frames, text-mode drop shadows, desktop icon tiles for minimized applications, and keyboard-hotkey-driven menus directly to X11.
 
@@ -37,8 +37,9 @@ The name is a beloved double entendre:
   - Dynamic XDG `.desktop` scanner (`Terminal=true` apps automatically open in `alacritty`), with clean Latin-1 / Eastern European diacritic mapping for Pacal WM's own UI bitmap fonts (without altering your system locale or app UTF-8 rendering).
 - **Graceful Exit:**
   - Clean shutdown asks open windows to save/close and dynamically terminates systray-parked applications.
-- **Built-in TUI Settings (`pacalcfg`) & Screenshot Utility (`pacalshot`):**
-  - `pacalcfg`: 24-bit VGA Dark Blue (`#000088`) TUI for live editing of colors, font size, desktop count, and `Win+D` launcher (`pacal` or `rofi`).
+- **Built-in TUI Configuration Utility (`pacalcfg`) & Screenshot Utility (`pacalshot`):**
+  - `pacalcfg`: 24-bit VGA Dark Blue (`#000088`) TUI for live editing of colors, font size, desktop count, `Win+D` launcher (`pacal` or `rofi`), and ASCII/ANSI art background (`bgmode` + file picker via `dialog`/`zenity`/`kdialog`).
+  - **ASCII/ANSI Art Backgrounds:** Per-display character-cell desktop wallpapers in `mono`, `vga` (16-color), or `truecolor` modes, cached under `~/.config/pacalwm/`. Automatically uses `chafa` → `img2txt` (`libcaca`) → `jp2a` (falling back to the classic stippled `bgcolor` desktop if none are installed).
   - `pacalshot`: Lightweight capture tool (`--file`, `--clip`, `--full`) using `maim`/`scrot`/`import`, `xclip`, and `notify-send`.
 
 ---
@@ -75,6 +76,13 @@ sudo make install   # installs pacalwm, pacalcfg, pacalshot, pacalwm-session, an
 
 To uninstall: `sudo make uninstall`. On Arch/Manjaro, you can also build with `makepkg -si`.
 
+### Optional Helper Programs
+Pacal WM works out of the box, and automatically integrates with these tools if installed:
+- **ASCII/ANSI backgrounds:** `chafa` (recommended for `truecolor`), `img2txt` (`libcaca`), or `jp2a`, plus `imagemagick` (`magick`/`convert`) for per-display stretching.
+- **Settings file picker (`pacalcfg`):** `dialog`, `zenity`, or `kdialog` (falls back to a terminal path prompt).
+- **Screenshots (`pacalshot`):** `maim`, `scrot`, or `imagemagick` (`import`), plus `xclip` and `notify-send` (`libnotify`).
+- **Desktop & session helpers:** `xrandr` (multi-display), `rofi` (`Win+D`), `pactl` (volume), `snixembed` (D-Bus systray), `nmtui` / `nm-applet`, `dunst`, `i3lock`, `xfce4-power-manager`.
+
 Once installed, **Pacal WM** appears in your login manager (SDDM, LightDM, GDM). `pacalwm-session` automatically starts a Polkit agent, `dunst`, `nm-applet`, `xfce4-power-manager`, loads `~/.Xresources`, and runs `~/.config/pacalwm/autostart` if executable.
 
 ---
@@ -94,10 +102,14 @@ tilecolor=random
 desktops=4
 windlaunch=pacal
 bardisplay=0
+bgmode=vga
+bgart=none
 ```
 
 - `windlaunch`: `pacal` (centered Pacal applications menu) or `rofi` (uses `rofi -show run -theme Indego` when installed) for `Win + D`.
 - `bardisplay`: `0`-based `xrandr` monitor index where the top Pacalbar is placed (updated automatically when using **Window → Move bar to next display**).
+- `bgmode`: `mono`, `vga`, or `truecolor` for ASCII/ANSI art desktop backgrounds.
+- `bgart`: Path to a PNG/JPG image (or `none` for the classic stippled desktop). Uses `chafa` (recommended for `truecolor`), `img2txt` (`libcaca`), or `jp2a` with per-display caching in `~/.config/pacalwm/`.
 
 You can edit settings visually via **Window → Settings...** and apply them live with **Window → Reload config**.
 

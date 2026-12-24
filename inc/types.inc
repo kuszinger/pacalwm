@@ -129,6 +129,9 @@ var
 
   Monitors: array of TMonitor;
   BarDisplay: Integer = 0;
+  BgArtPath: string = '';
+  BgArtMode: string = 'vga';
+  BgArtPixmap: TPixmap = 0;
 
   MainMenu, SubMenu: TPopupMenu;
   MenuOpen: Boolean = False;
@@ -179,3 +182,4 @@ function GetActiveMonitor: Integer; forward;
 procedure PositionTopBar; forward;
 procedure MoveBarToNextDisplay; forward;
 procedure SaveBarDisplayConfig; forward;
+procedure ApplyDesktopBackground; forward;

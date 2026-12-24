@@ -136,6 +136,7 @@ begin
     FontW := 9;
     TextBaseY := 16;
   end;
+  ApplyDesktopBackground;
 
   // Win + Shift + Arrows: Swap window geometry in that direction
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Left), Mod4Mask or ShiftMask, Root, 1, GrabModeAsync, GrabModeAsync);

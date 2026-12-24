@@ -425,3 +425,305 @@ begin
   AboutOpen := True;
   RedrawAbout;
 end;
+
+function Ansi16ToVga(idx: Integer): culong;
+begin
+  case idx of
+    0: Result := VGA_BLACK;
+    1: Result := VGA_RED;
+    2: Result := VGA_GREEN;
+    3: Result := $AA5500; // VGA_BROWN
+    4: Result := VGA_BLUE;
+    5: Result := $AA00AA; // VGA_MAGENTA
+    6: Result := VGA_CYAN;
+    7: Result := VGA_GRAY;
+    8: Result := VGA_DARK_GRAY;
+    9: Result := $FF5555; // VGA_LIGHT_RED
+    10: Result := $55FF55; // VGA_LIGHT_GREEN
+    11: Result := VGA_YELLOW;
+    12: Result := $5555FF; // VGA_LIGHT_BLUE
+    13: Result := $FF55FF; // VGA_LIGHT_MAGENTA
+    14: Result := $55FFFF; // VGA_LIGHT_CYAN
+    15: Result := VGA_WHITE;
+  else
+    Result := VGA_GRAY;
+  end;
+end;
+
+function Ansi256ToRgb(n: Integer): culong;
+var
+  r, g, b, v: Integer;
+begin
+  if (n >= 0) and (n <= 15) then
+    Exit(Ansi16ToVga(n));
+  if (n >= 16) and (n <= 231) then
+  begin
+    n := n - 16;
+    r := (n div 36) * 51;
+    g := ((n div 6) mod 6) * 51;
+    b := (n mod 6) * 51;
+    Exit((culong(r) shl 16) or (culong(g) shl 8) or culong(b));
+  end;
+  if (n >= 232) and (n <= 255) then
+  begin
+    v := 8 + (n - 232) * 10;
+    Exit((culong(v) shl 16) or (culong(v) shl 8) or culong(v));
+  end;
+  Result := VGA_GRAY;
+end;
+
+procedure ApplyDesktopBackground;
+var
+  cx, cy, mIdx, cols, rows, row, i, p, len: Integer;
+  cacheDir, metaFile, metaStr, oldMeta, outFile, cmd, sizeStr: string;
+  SL: TStringList;
+  line, seq, run: string;
+  fg, bg: culong;
+  bold: Boolean;
+  col, runStartCol: Integer;
+  params: array[0..15] of Integer;
+  pCount, num, k, r, g, b: Integer;
+  ch: Char;
+begin
+  // Always update default stipple
+  XSetForeground(Dpy, SGC, BgColor);
+  XFillRectangle(Dpy, Stipple, SGC, 0, 0, CharW, CharH);
+  XSetForeground(Dpy, SGC, VGA_DARK_GRAY);
+  cy := 0;
+  while cy < CharH do
+  begin
+    cx := 0;
+    while cx < CharW do
+    begin
+      XFillRectangle(Dpy, Stipple, SGC, cx, cy, 2, 2);
+      XFillRectangle(Dpy, Stipple, SGC, cx + 2, cy + 2, 2, 2);
+      Inc(cx, 4);
+    end;
+    Inc(cy, 4);
+  end;
+
+  cacheDir := GetEnvironmentVariable('HOME') + '/.config/pacalwm';
+  if (BgArtPath = '') or (not FileExists(BgArtPath)) then
+  begin
+    fpSystem('rm -f "' + cacheDir + '/bg_"*.ans "' + cacheDir + '/bg_meta.txt" 2>/dev/null');
+    if BgArtPixmap <> 0 then
+    begin
+      XFreePixmap(Dpy, BgArtPixmap);
+      BgArtPixmap := 0;
+    end;
+    XSetWindowBackgroundPixmap(Dpy, Root, Stipple);
+    XClearWindow(Dpy, Root);
+    Exit;
+  end;
+
+  ForceDirectories(cacheDir);
+  metaFile := cacheDir + '/bg_meta.txt';
+  metaStr := BgArtPath + '|' + BgArtMode + '|' + IntToStr(CharW) + 'x' + IntToStr(CharH) + '|' + IntToStr(Length(Monitors)) + '|stretch2';
+  oldMeta := '';
+  if FileExists(metaFile) then
+  begin
+    SL := TStringList.Create;
+    try
+      SL.LoadFromFile(metaFile);
+      if SL.Count > 0 then oldMeta := Trim(SL[0]);
+    finally
+      SL.Free;
+    end;
+  end;
+
+  if oldMeta <> metaStr then
+  begin
+    fpSystem('rm -f "' + cacheDir + '/bg_"*.ans 2>/dev/null');
+    SL := TStringList.Create;
+    try
+      SL.Add(metaStr);
+      SL.SaveToFile(metaFile);
+    finally
+      SL.Free;
+    end;
+  end;
+
+  for mIdx := 0 to High(Monitors) do
+  begin
+    cols := (Monitors[mIdx].W + CharW - 1) div CharW;
+    rows := (Monitors[mIdx].H + CharH - 1) div CharH;
+    if cols < 10 then cols := 10;
+    if rows < 5 then rows := 5;
+    outFile := cacheDir + '/bg_' + IntToStr(mIdx) + '.ans';
+    if not FileExists(outFile) then
+    begin
+      sizeStr := IntToStr(cols) + 'x' + IntToStr(rows);
+      if BgArtMode = 'mono' then
+        cmd := 'if command -v chafa >/dev/null 2>&1; then chafa --stretch --symbols ascii --colors none --size ' + sizeStr + ' "' + BgArtPath + '" > "' + outFile + '" 2>/dev/null; ' +
+               'elif command -v img2txt >/dev/null 2>&1; then ' +
+                 'SRC="' + BgArtPath + '"; TMP=""; ' +
+                 'if command -v magick >/dev/null 2>&1; then TMP="' + cacheDir + '/bg_tmp_' + IntToStr(mIdx) + '.png"; magick "' + BgArtPath + '" -resize ' + IntToStr(Monitors[mIdx].W) + 'x' + IntToStr(Monitors[mIdx].H) + '! "$TMP" 2>/dev/null && SRC="$TMP"; ' +
+                 'elif command -v convert >/dev/null 2>&1; then TMP="' + cacheDir + '/bg_tmp_' + IntToStr(mIdx) + '.png"; convert "' + BgArtPath + '" -resize ' + IntToStr(Monitors[mIdx].W) + 'x' + IntToStr(Monitors[mIdx].H) + '! "$TMP" 2>/dev/null && SRC="$TMP"; fi; ' +
+                 'img2txt -W ' + IntToStr(cols) + ' -H ' + IntToStr(rows) + ' -x ' + IntToStr(CharW) + ' -y ' + IntToStr(CharH) + ' -f utf8 "$SRC" > "' + outFile + '" 2>/dev/null; ' +
+                 '[ -n "$TMP" ] && rm -f "$TMP"; ' +
+               'elif command -v jp2a >/dev/null 2>&1; then jp2a --width=' + IntToStr(cols) + ' --height=' + IntToStr(rows) + ' "' + BgArtPath + '" > "' + outFile + '" 2>/dev/null; fi'
+      else
+      begin
+        if BgArtMode = 'vga' then sizeStr := sizeStr + ' --colors 16'
+        else sizeStr := sizeStr + ' --colors full';
+        cmd := 'if command -v chafa >/dev/null 2>&1; then chafa --stretch --size ' + sizeStr + ' "' + BgArtPath + '" > "' + outFile + '" 2>/dev/null; ' +
+               'elif command -v img2txt >/dev/null 2>&1; then ' +
+                 'SRC="' + BgArtPath + '"; TMP=""; ' +
+                 'if command -v magick >/dev/null 2>&1; then TMP="' + cacheDir + '/bg_tmp_' + IntToStr(mIdx) + '.png"; magick "' + BgArtPath + '" -resize ' + IntToStr(Monitors[mIdx].W) + 'x' + IntToStr(Monitors[mIdx].H) + '! "$TMP" 2>/dev/null && SRC="$TMP"; ' +
+                 'elif command -v convert >/dev/null 2>&1; then TMP="' + cacheDir + '/bg_tmp_' + IntToStr(mIdx) + '.png"; convert "' + BgArtPath + '" -resize ' + IntToStr(Monitors[mIdx].W) + 'x' + IntToStr(Monitors[mIdx].H) + '! "$TMP" 2>/dev/null && SRC="$TMP"; fi; ' +
+                 'img2txt -W ' + IntToStr(cols) + ' -H ' + IntToStr(rows) + ' -x ' + IntToStr(CharW) + ' -y ' + IntToStr(CharH) + ' -f ansi "$SRC" > "' + outFile + '" 2>/dev/null; ' +
+                 '[ -n "$TMP" ] && rm -f "$TMP"; ' +
+               'elif command -v jp2a >/dev/null 2>&1; then jp2a --colors --width=' + IntToStr(cols) + ' --height=' + IntToStr(rows) + ' "' + BgArtPath + '" > "' + outFile + '" 2>/dev/null; fi';
+      end;
+      fpSystem(cmd);
+    end;
+  end;
+
+  if BgArtPixmap <> 0 then
+    XFreePixmap(Dpy, BgArtPixmap);
+  BgArtPixmap := XCreatePixmap(Dpy, Root, ScrW, ScrH, DefaultDepth(Dpy, ScreenNum));
+  if BgArtMode = 'mono' then
+    XSetForeground(Dpy, MainGC, BgColor)
+  else
+    XSetForeground(Dpy, MainGC, VGA_BLACK);
+  XFillRectangle(Dpy, BgArtPixmap, MainGC, 0, 0, ScrW, ScrH);
+
+  for mIdx := 0 to High(Monitors) do
+  begin
+    outFile := cacheDir + '/bg_' + IntToStr(mIdx) + '.ans';
+    if not FileExists(outFile) then Continue;
+    cols := (Monitors[mIdx].W + CharW - 1) div CharW;
+    rows := (Monitors[mIdx].H + CharH - 1) div CharH;
+    SL := TStringList.Create;
+    try
+      SL.LoadFromFile(outFile);
+      for row := 0 to rows - 1 do
+      begin
+        if row >= SL.Count then Break;
+        line := SL[row];
+        len := Length(line);
+        i := 1;
+        col := 0;
+        if BgArtMode = 'mono' then
+        begin
+          fg := FrameColor;
+          bg := BgColor;
+        end
+        else
+        begin
+          fg := VGA_GRAY;
+          bg := VGA_BLACK;
+        end;
+        bold := False;
+        run := '';
+        runStartCol := 0;
+
+        while (i <= len) and (col < cols) do
+        begin
+          if (line[i] = #27) and (i < len) and (line[i + 1] = '[') then
+          begin
+            if run <> '' then
+            begin
+              XSetForeground(Dpy, MainGC, fg);
+              XSetBackground(Dpy, MainGC, bg);
+              XDrawImageString(Dpy, BgArtPixmap, MainGC,
+                Monitors[mIdx].X + runStartCol * CharW,
+                Monitors[mIdx].Y + row * CharH + FontAscent,
+                PChar(run), Length(run));
+              run := '';
+            end;
+            Inc(i, 2);
+            seq := '';
+            while (i <= len) and not (line[i] in ['A'..'Z', 'a'..'z']) do
+            begin
+              seq := seq + line[i];
+              Inc(i);
+            end;
+            if (i <= len) and (line[i] = 'm') and (BgArtMode <> 'mono') then
+            begin
+              if seq = '' then seq := '0';
+              pCount := 0;
+              num := 0;
+              for p := 1 to Length(seq) do
+              begin
+                if seq[p] = ';' then
+                begin
+                  if pCount < 16 then begin params[pCount] := num; Inc(pCount); end;
+                  num := 0;
+                end
+                else if (seq[p] >= '0') and (seq[p] <= '9') then
+                  num := num * 10 + (Ord(seq[p]) - Ord('0'));
+              end;
+              if pCount < 16 then begin params[pCount] := num; Inc(pCount); end;
+
+              k := 0;
+              while k < pCount do
+              begin
+                case params[k] of
+                  0: begin fg := VGA_GRAY; bg := VGA_BLACK; bold := False; end;
+                  1: bold := True;
+                  30..37:
+                    if bold then fg := Ansi16ToVga((params[k] - 30) + 8)
+                    else fg := Ansi16ToVga(params[k] - 30);
+                  90..97: fg := Ansi16ToVga((params[k] - 90) + 8);
+                  40..47: bg := Ansi16ToVga(params[k] - 40);
+                  100..107: bg := Ansi16ToVga((params[k] - 100) + 8);
+                  38:
+                    if (k + 4 < pCount) and (params[k + 1] = 2) then
+                    begin
+                      r := params[k + 2]; g := params[k + 3]; b := params[k + 4];
+                      fg := (culong(r and $FF) shl 16) or (culong(g and $FF) shl 8) or culong(b and $FF);
+                      Inc(k, 4);
+                    end
+                    else if (k + 2 < pCount) and (params[k + 1] = 5) then
+                    begin
+                      fg := Ansi256ToRgb(params[k + 2]);
+                      Inc(k, 2);
+                    end;
+                  48:
+                    if (k + 4 < pCount) and (params[k + 1] = 2) then
+                    begin
+                      r := params[k + 2]; g := params[k + 3]; b := params[k + 4];
+                      bg := (culong(r and $FF) shl 16) or (culong(g and $FF) shl 8) or culong(b and $FF);
+                      Inc(k, 4);
+                    end
+                    else if (k + 2 < pCount) and (params[k + 1] = 5) then
+                    begin
+                      bg := Ansi256ToRgb(params[k + 2]);
+                      Inc(k, 2);
+                    end;
+                end;
+                Inc(k);
+              end;
+            end;
+            Inc(i);
+          end
+          else
+          begin
+            ch := line[i];
+            if Ord(ch) < 32 then ch := ' '
+            else if Ord(ch) >= 128 then ch := '#';
+            if run = '' then runStartCol := col;
+            run := run + ch;
+            Inc(col);
+            Inc(i);
+          end;
+        end;
+        if run <> '' then
+        begin
+          XSetForeground(Dpy, MainGC, fg);
+          XSetBackground(Dpy, MainGC, bg);
+          XDrawImageString(Dpy, BgArtPixmap, MainGC,
+            Monitors[mIdx].X + runStartCol * CharW,
+            Monitors[mIdx].Y + row * CharH + FontAscent,
+            PChar(run), Length(run));
+        end;
+      end;
+    finally
+      SL.Free;
+    end;
+  end;
+
+  XSetWindowBackgroundPixmap(Dpy, Root, BgArtPixmap);
+  XClearWindow(Dpy, Root);
+end;

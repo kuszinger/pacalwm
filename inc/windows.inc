@@ -1098,27 +1098,11 @@ procedure ReloadConfiguration;
 // Re-reads ~/.pacal.conf, re-renders the root background stipple, and repaints all active windows and tiles.
 // Allows settings changes to take effect immediately without restarting the window manager.
 var
-  i, cx, cy: Integer;
+  i: Integer;
 begin
   LoadConfig;
-  // Re-stipple background
-  XSetForeground(Dpy, SGC, BgColor);
-  XFillRectangle(Dpy, Stipple, SGC, 0, 0, CharW, CharH);
-  XSetForeground(Dpy, SGC, VGA_DARK_GRAY);
-  cy := 0;
-  while cy < CharH do
-  begin
-    cx := 0;
-    while cx < CharW do
-    begin
-      XFillRectangle(Dpy, Stipple, SGC, cx, cy, 2, 2);
-      XFillRectangle(Dpy, Stipple, SGC, cx + 2, cy + 2, 2, 2);
-      Inc(cx, 4);
-    end;
-    Inc(cy, 4);
-  end;
-  XSetWindowBackgroundPixmap(Dpy, Root, Stipple);
-  XClearWindow(Dpy, Root);
+  DetectMonitors;
+  ApplyDesktopBackground;
 
   // Redraw existing windows and tiles
   for i := 0 to High(Frames) do

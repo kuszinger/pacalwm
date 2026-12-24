@@ -92,7 +92,12 @@ const
     'rofi', 'pacal'
   );
 
-  NUM_FIELDS = 8;
+  NUM_BG_MODES = 3;
+  BG_MODES: array[0..NUM_BG_MODES - 1] of string = (
+    'mono', 'vga', 'truecolor'
+  );
+
+  NUM_FIELDS = 10;
   FIELD_LABELS: array[0..NUM_FIELDS - 1] of string = (
     'Background (bgcolor)',
     'Active Window (wframecolor)',
@@ -101,7 +106,9 @@ const
     'Minimized Tile (tilecolor)',
     'Cell Size (charsize)',
     'Virtual Desktops (desktops)',
-    'Win+D Launcher (windlaunch)'
+    'Win+D Launcher (windlaunch)',
+    'BG Art Mode (bgmode)',
+    'BG Art Image (bgart)'
   );
 
 type
@@ -123,6 +130,9 @@ var
   ValCharSize: Integer = 0;    // '10x22'
   ValDesktops: Integer = 4;    // 1..8
   ValWinDLaunch: Integer = 0;  // 0='rofi', 1='pacal'
+  ValBgMode: Integer = 1;      // 0='mono', 1='vga', 2='truecolor'
+  ValBgArt: string = '';
+  ValBarDisplay: string = '';
 
   SelectedField: Integer = 0;
   ConfigPath: string;
@@ -229,7 +239,20 @@ begin
         if ValDesktops < 1 then ValDesktops := 1;
         if ValDesktops > 8 then ValDesktops := 8;
       end
-      else if k = 'windlaunch' then ValWinDLaunch := WinDModeIndex(v);
+      else if k = 'windlaunch' then ValWinDLaunch := WinDModeIndex(v)
+      else if k = 'bgmode' then
+      begin
+        if v = 'mono' then ValBgMode := 0
+        else if v = 'vga' then ValBgMode := 1
+        else if v = 'truecolor' then ValBgMode := 2;
+      end
+      else if k = 'bgart' then
+      begin
+        ValBgArt := Trim(Copy(line, p + 1, Length(line)));
+        if LowerCase(ValBgArt) = 'none' then ValBgArt := '';
+      end
+      else if k = 'bardisplay' then
+        ValBarDisplay := v;
     end;
   finally
     SL.Free;
@@ -262,6 +285,13 @@ begin
     SL.Add('tilecolor=' + tileStr);
     SL.Add('desktops=' + IntToStr(ValDesktops));
     SL.Add('windlaunch=' + WIND_MODES[ValWinDLaunch]);
+    SL.Add('bgmode=' + BG_MODES[ValBgMode]);
+    if ValBgArt <> '' then
+      SL.Add('bgart=' + ValBgArt)
+    else
+      SL.Add('bgart=none');
+    if ValBarDisplay <> '' then
+      SL.Add('bardisplay=' + ValBarDisplay);
     SL.SaveToFile(ConfigPath);
   finally
     SL.Free;
@@ -298,10 +328,10 @@ procedure DrawFooter;
 var
   msg: string;
 begin
-  if TermCols < 70 then
-    msg := ' [Arrows] Select/Change  [Enter] Save  [Esc] Cancel'
+  if TermCols < 80 then
+    msg := ' [Arrows] Edit  [Space] Pick  [Bksp] Clear  [Enter] Save  [Esc] Cancel'
   else
-    msg := ' [Up/Down] Navigate  [Left/Right] Change Value  [Enter] Save  [Esc] Cancel';
+    msg := ' [Up/Down] Nav  [Left/Right] Value  [Space] Pick File  [Bksp] Clear  [Enter] Save  [Esc] Cancel';
 
   MoveTo(1, TermRows);
   OutStr(#27'[46m'#27'[30m' + msg + #27'[K'#27'[0m');
@@ -333,6 +363,12 @@ begin
     5: valStr := CHARSIZES[ValCharSize];
     6: valStr := IntToStr(ValDesktops);
     7: valStr := WIND_MODES[ValWinDLaunch];
+    8: valStr := BG_MODES[ValBgMode];
+    9:
+      begin
+        if ValBgArt = '' then valStr := '(none)'
+        else valStr := Copy(ExtractFileName(ValBgArt), 1, 11);
+      end;
   end;
 
   MoveTo(2, y);
@@ -371,7 +407,7 @@ var
   previewY: Integer;
   hasSideBySide: Boolean;
 begin
-  previewY := 13;
+  previewY := 4 + NUM_FIELDS + 1;
   if previewY + 6 >= TermRows then Exit;
 
   hasSideBySide := (TermCols >= 76);
@@ -441,6 +477,53 @@ begin
   DrawFooter;
 end;
 
+procedure PickBgArtFile;
+var
+  tmpFile, chosen, startDir, cmd: string;
+  SL: TStringList;
+begin
+  OutStr(#27'[?25h'#27'[?7h'#27'[0m'#27'[2J'#27'[H');
+  tmpFile := '/tmp/pacalcfg_pick_' + IntToStr(fpGetPid) + '.txt';
+  if (ValBgArt <> '') and FileExists(ValBgArt) then
+    startDir := ValBgArt
+  else
+    startDir := GetEnvironmentVariable('HOME') + '/';
+
+  chosen := '';
+  cmd := 'if command -v dialog >/dev/null 2>&1; then ' +
+         'dialog --title "Select Background Image (PNG/JPG)" --fselect "' + startDir + '" 20 65 2>"' + tmpFile + '"; ' +
+         'elif command -v zenity >/dev/null 2>&1; then ' +
+         'zenity --file-selection --title="Select Background Image" >"' + tmpFile + '" 2>/dev/null; ' +
+         'elif command -v kdialog >/dev/null 2>&1; then ' +
+         'kdialog --getopenfilename "' + startDir + '" >"' + tmpFile + '" 2>/dev/null; ' +
+         'else exit 127; fi';
+
+  if fpSystem(cmd) = 127 * 256 then
+  begin
+    WriteLn('Enter path to background image (PNG/JPG), or empty to cancel:');
+    Write('> ');
+    ReadLn(chosen);
+    chosen := Trim(chosen);
+  end
+  else if FileExists(tmpFile) then
+  begin
+    SL := TStringList.Create;
+    try
+      SL.LoadFromFile(tmpFile);
+      if SL.Count > 0 then chosen := Trim(SL[0]);
+    finally
+      SL.Free;
+    end;
+    DeleteFile(tmpFile);
+  end;
+
+  if (chosen <> '') and FileExists(chosen) and (not DirectoryExists(chosen)) then
+    ValBgArt := chosen;
+
+  OutStr(#27'[?25l'#27'[?7l');
+  LastCols := 0;
+end;
+
 procedure AdjustField(delta: Integer);
 // Increments or decrements the active option index with circular wrapping.
 begin
@@ -458,6 +541,8 @@ begin
         if ValDesktops > 8 then ValDesktops := 1;
       end;
     7: ValWinDLaunch := (ValWinDLaunch + delta + NUM_WIND_MODES) mod NUM_WIND_MODES;
+    8: ValBgMode := (ValBgMode + delta + NUM_BG_MODES) mod NUM_BG_MODES;
+    9: PickBgArtFile;
   end;
 end;
 
@@ -523,6 +608,10 @@ begin
               Delay(600);
               running := False;
             end;
+          ' ':
+            if SelectedField = 9 then PickBgArtFile;
+          #8, #127:
+            if SelectedField = 9 then ValBgArt := '';
           'q', 'Q':
             running := False;
         end;

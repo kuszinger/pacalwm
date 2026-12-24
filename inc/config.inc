@@ -32,7 +32,7 @@ procedure LoadConfig;
 // Parses ~/.pacal.conf for appearance options (colors, character cell dimensions).
 // Automatically creates a well-commented default configuration file if none is found.
 var
-  Path, Line, K, V: string;
+  Path, Line, K, V, RawV: string;
   SL: TStringList;
   i, p, cw, ch: Integer;
 begin
@@ -69,7 +69,8 @@ begin
       p := Pos('=', Line);
       if p = 0 then Continue;
       K := LowerCase(Trim(Copy(Line, 1, p - 1)));
-      V := LowerCase(Trim(Copy(Line, p + 1, Length(Line))));
+      RawV := Trim(Copy(Line, p + 1, Length(Line)));
+      V := LowerCase(RawV);
       if K = 'charsize' then
       begin
         p := Pos('x', V);
@@ -110,6 +111,16 @@ begin
       begin
         BarDisplay := StrToIntDef(V, 0);
         if BarDisplay < 0 then BarDisplay := 0;
+      end
+      else if K = 'bgart' then
+      begin
+        if LowerCase(RawV) = 'none' then BgArtPath := ''
+        else BgArtPath := RawV;
+      end
+      else if K = 'bgmode' then
+      begin
+        if (V = 'mono') or (V = 'vga') or (V = 'truecolor') then
+          BgArtMode := V;
       end;
     end;
   finally
