@@ -46,6 +46,11 @@ var
   LastTick: TDateTime;
   cx, cy, idx, nx, ny, nw, nh, dx, dy, i: Integer;
   fw, fh, maxW, maxH, maxX, maxY: Integer;
+  pRoot, pChild: TWindow;
+  pRx, pRy, pWx, pWy: cint;
+  pMask: cuint;
+  mIdx, topY: Integer;
+  M: TMonitor;
   attr: TXWindowAttributes;
   ks: TKeySym;
   supportedAtoms: array[0..1] of TAtom;
@@ -285,29 +290,43 @@ begin
                 else
                   Frames[idx].TileBg := GetRandomTileBg;
 
-                // Clamp opening window size if it exceeds screen dimensions
+                // Determine monitor under mouse pointer
+                if XQueryPointer(Dpy, Root, @pRoot, @pChild, @pRx, @pRy, @pWx, @pWy, @pMask) then
+                  mIdx := GetMonitorAt(pRx, pRy)
+                else
+                  mIdx := 0;
+                if (mIdx < 0) or (mIdx >= Length(Monitors)) then mIdx := 0;
+                if Length(Monitors) > 0 then
+                  M := Monitors[mIdx]
+                else
+                begin
+                  M.X := 0; M.Y := 0; M.W := ScrW; M.H := ScrH;
+                end;
+                if mIdx = GetBarMonIdx then topY := M.Y + CharH else topY := M.Y;
+
+                // Clamp opening window size if it exceeds monitor dimensions
                 nw := attr.width;
                 nh := attr.height;
-                maxW := ScrW - BORDER_SIDE * 2;
-                maxH := ScrH - CharH - TitleH - BORDER_BOTTOM;
+                maxW := M.W - BORDER_SIDE * 2;
+                maxH := (M.Y + M.H) - topY - TitleH - BORDER_BOTTOM;
                 if nw > maxW then nw := maxW;
                 if nh > maxH then nh := maxH;
 
                 fw := nw + BORDER_SIDE * 2;
                 fh := nh + TitleH + BORDER_BOTTOM;
 
-                // Random placement keeping LR corner within screen boundaries
-                maxX := ScrW - fw;
-                maxY := ScrH - fh;
-                if maxX < 20 then maxX := 20;
-                if maxY < CharH + 6 then maxY := CharH + 6;
+                // Random placement keeping LR corner within monitor boundaries
+                maxX := M.X + M.W - fw;
+                maxY := M.Y + M.H - fh;
+                if maxX < M.X + 20 then maxX := M.X + 20;
+                if maxY < topY + 6 then maxY := topY + 6;
 
-                nx := 20 + Random(maxX - 19);
-                ny := (CharH + 6) + Random(maxY - CharH - 5);
-                if nx + fw > ScrW then nx := ScrW - fw;
-                if ny + fh > ScrH then ny := ScrH - fh;
-                if nx < 0 then nx := 0;
-                if ny < CharH then ny := CharH;
+                nx := (M.X + 20) + Random(maxX - (M.X + 20) + 1);
+                ny := (topY + 6) + Random(maxY - (topY + 6) + 1);
+                if nx + fw > M.X + M.W then nx := M.X + M.W - fw;
+                if ny + fh > M.Y + M.H then ny := M.Y + M.H - fh;
+                if nx < M.X then nx := M.X;
+                if ny < topY then ny := topY;
 
                 Frames[idx].ShadowWin := XCreateSimpleWindow(
                   Dpy, Root, nx + CharW, ny + CharH,
@@ -473,6 +492,8 @@ begin
               idx := FindByClient(Ev.xbutton.window);
               if idx >= 0 then
               begin
+                if MenuOpen or SubMenuOpen then
+                  CloseMenus;
                 if idx <> FocusedIdx then
                   FocusFrame(idx);
                 XAllowEvents(Dpy, ReplayPointer, CurrentTime);

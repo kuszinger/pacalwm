@@ -124,8 +124,9 @@ begin
   if Length(Monitors) = 0 then Exit;
   m := Monitors[GetBarMonIdx];
   XMoveResizeWindow(Dpy, TopBarWin, m.X, m.Y, m.W, CharH);
-  DetectMonitors;
-  PositionTopBar;
+  XRaiseWindow(Dpy, TopBarWin);
+  RedrawTopBar;
+  XFlush(Dpy);
 end;
 
 procedure MoveBarToNextDisplay;
@@ -209,6 +210,7 @@ begin
       XRaiseWindow(Dpy, Frames[idx].FrameWin)
     else
     begin
+      XRaiseWindow(Dpy, TopBarWin);
       wins[0] := TopBarWin;
       wins[1] := Frames[idx].FrameWin;
       wins[2] := Frames[idx].ShadowWin;
@@ -944,6 +946,81 @@ begin
   end;
 end;
 
+function GetWindowPID(win: TWindow): LongInt;
+var
+  pidAtom, actualType: TAtom;
+  actualFormat: cint;
+  nItems, bytesAfter: culong;
+  prop: PByte;
+begin
+  Result := 0;
+  pidAtom := XInternAtom(Dpy, '_NET_WM_PID', False);
+  if pidAtom = None then Exit;
+  prop := nil;
+  if (XGetWindowProperty(Dpy, win, pidAtom, 0, 1, False, AnyPropertyType,
+      @actualType, @actualFormat, @nItems, @bytesAfter, @prop) = Success) and
+     (nItems > 0) and (prop <> nil) then
+  begin
+    Result := LongInt(Pculong(prop)^);
+    XFree(prop);
+  end;
+end;
+
+procedure TerminateSystrayApps;
+var
+  i: Integer;
+  pid: LongInt;
+  xPids, wmPid, cmd: string;
+begin
+  xPids := '';
+  for i := 0 to High(TrayIcons) do
+  begin
+    pid := GetWindowPID(TrayIcons[i]);
+    if pid > 0 then
+    begin
+      if xPids <> '' then xPids := xPids + ' ';
+      xPids := xPids + IntToStr(pid);
+    end;
+  end;
+  wmPid := IntToStr(fpGetPid);
+  cmd :=
+    'PIDS="' + xPids + '"; ' +
+    'if command -v dbus-send >/dev/null 2>&1; then ' +
+      'for bus in $(dbus-send --session --print-reply=literal ' +
+        '--dest=org.kde.StatusNotifierWatcher /StatusNotifierWatcher ' +
+        'org.freedesktop.DBus.Properties.Get ' +
+        'string:org.kde.StatusNotifierWatcher string:RegisteredStatusNotifierItems 2>/dev/null ' +
+        '| tr " \t\r\n" "\n" | sed -n "s|^\([^/][^/]*\)/.*|\1|p" | sort -u); do ' +
+        'p=$(dbus-send --session --print-reply=literal --dest=org.freedesktop.DBus ' +
+          '/org/freedesktop/DBus org.freedesktop.DBus.GetConnectionUnixProcessID ' +
+          'string:"$bus" 2>/dev/null | awk "{print \$NF}"); ' +
+        '[ -n "$p" ] && PIDS="$PIDS $p"; ' +
+      'done; ' +
+    'fi; ' +
+    'ROOTS=""; ' +
+    'for p in $(printf "%s\n" $PIDS | sort -u); do ' +
+      '[ -z "$p" ] && continue; ' +
+      'cur="$p"; ' +
+      'while [ "$cur" -gt 1 ] 2>/dev/null; do ' +
+        'pp=$(ps -o ppid= -p "$cur" 2>/dev/null | tr -d " "); ' +
+        '[ -z "$pp" ] || [ "$pp" -le 1 ] || [ "$pp" = "' + wmPid + '" ] && break; ' +
+        'comm=$(ps -o comm= -p "$pp" 2>/dev/null | tr -d " "); ' +
+        'case "$comm" in ' +
+          'systemd|init|pacalwm|sddm-helper|lightdm|gdm-session-worker|xinit|startx|dbus-daemon|sh|bash|zsh|fish|dash|tmux|screen|snixembed) break ;; ' +
+        'esac; ' +
+        'cur="$pp"; ' +
+      'done; ' +
+      'ccomm=$(ps -o comm= -p "$cur" 2>/dev/null | tr -d " "); ' +
+      'if [ -n "$cur" ] && [ "$cur" -gt 1 ] && [ "$cur" != "' + wmPid + '" ] && [ "$ccomm" != "snixembed" ]; then ' +
+        'ROOTS="$ROOTS $cur"; ' +
+      'fi; ' +
+    'done; ' +
+    'for rp in $(printf "%s\n" $ROOTS | sort -u); do ' +
+      'kill -TERM "$rp" 2>/dev/null; ' +
+    'done';
+  SpawnCmd(cmd);
+end;
+
 procedure ShutdownWM;
 // Initiates graceful shutdown: sends WM_DELETE_WINDOW to all open windows so they can prompt to save changes.
 // Exits immediately if no windows are open; otherwise the main event loop waits up to 30s before force-killing stuck clients.
@@ -958,6 +1035,7 @@ begin
   if ShuttingDown then Exit;
   ShuttingDown := True;
   ShutdownStartTime := Now;
+  TerminateSystrayApps;
   for i := 0 to High(Frames) do
     CloseFrame(i);
   XFlush(Dpy);

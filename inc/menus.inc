@@ -433,13 +433,32 @@ end;
 
 procedure LaunchWinD;
 // Launches application selector: invokes rofi if configured and available,
-// falling back to centered Pacal main menu.
+// falling back to centered Pacal main menu on the monitor under the mouse pointer.
+var
+  pRoot, pChild: TWindow;
+  pRx, pRy, pWx, pWy: cint;
+  pMask: cuint;
+  mIdx: Integer;
+  M: TMonitor;
 begin
   CloseMenus;
   if (WinDLaunch = 'rofi') and HasProgram('rofi') then
     SpawnCmd('rofi -show run -theme Indego')
   else
-    OpenMainMenu((ScrW - 320) div 2, (ScrH - 360) div 2);
+  begin
+    if XQueryPointer(Dpy, Root, @pRoot, @pChild, @pRx, @pRy, @pWx, @pWy, @pMask) then
+      mIdx := GetMonitorAt(pRx, pRy)
+    else
+      mIdx := 0;
+    if (mIdx < 0) or (mIdx >= Length(Monitors)) then mIdx := 0;
+    if Length(Monitors) > 0 then
+      M := Monitors[mIdx]
+    else
+    begin
+      M.X := 0; M.Y := 0; M.W := ScrW; M.H := ScrH;
+    end;
+    OpenMainMenu(M.X + (M.W - 320) div 2, M.Y + (M.H - 360) div 2);
+  end;
 end;
 
 procedure OpenWindowMenu(x, y: Integer);
