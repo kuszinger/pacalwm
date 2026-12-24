@@ -33,8 +33,15 @@ if command -v nm-applet >/dev/null 2>&1; then
     nm-applet &
 fi
 
-# 6. Power management (XFCE or similar if available)
+# 6. Screen locker & power management
+# xss-lock catches systemd/logind suspend signals and locks with i3lock (matching i3 behavior)
+if command -v xss-lock >/dev/null 2>&1 && command -v i3lock >/dev/null 2>&1; then
+    xss-lock --transfer-sleep-lock -- i3lock --color 000000 --nofork &
+fi
+
 if command -v xfce4-power-manager >/dev/null 2>&1; then
+    # Ensure xfce4-power-manager delegates locking to xss-lock/logind instead of failing with missing xfce screensavers
+    xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/lock-screen-suspend-hibernate -s false --create -t bool 2>/dev/null
     xfce4-power-manager &
 fi
 

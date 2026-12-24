@@ -48,6 +48,8 @@ var
   fw, fh, maxW, maxH, maxX, maxY: Integer;
   attr: TXWindowAttributes;
   ks: TKeySym;
+  supportedAtoms: array[0..1] of TAtom;
+  kc: TKeyCode;
 begin
   // Main entry point and event loop of PacalWM.
   // Connects to X11, configures error handling, grabs global hotkeys, creates the top status bar,
@@ -67,6 +69,14 @@ begin
   Root := RootWindow(Dpy, ScreenNum);
   ScrW := DisplayWidth(Dpy, ScreenNum);
   ScrH := DisplayHeight(Dpy, ScreenNum);
+
+  NetSupportedAtom := XInternAtom(Dpy, '_NET_SUPPORTED', False);
+  NetWmStateAtom := XInternAtom(Dpy, '_NET_WM_STATE', False);
+  NetWmStateFullscreenAtom := XInternAtom(Dpy, '_NET_WM_STATE_FULLSCREEN', False);
+  supportedAtoms[0] := NetWmStateAtom;
+  supportedAtoms[1] := NetWmStateFullscreenAtom;
+  XChangeProperty(Dpy, Root, NetSupportedAtom, 4 {XA_ATOM}, 32,
+    PropModeReplace, @supportedAtoms[0], 2);
 
   Stipple := XCreatePixmap(Dpy, Root, CharW, CharH, DefaultDepth(Dpy, ScreenNum));
   SGC := XCreateGC(Dpy, Stipple, 0, nil);
@@ -202,6 +212,26 @@ begin
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_l), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_l), Mod4Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
 
+  // Hardware audio keys (XF86Audio*)
+  kc := XKeysymToKeycode(Dpy, XF86XK_AudioRaiseVolume);
+  if kc <> 0 then
+  begin
+    XGrabKey(Dpy, kc, 0, Root, 1, GrabModeAsync, GrabModeAsync);
+    XGrabKey(Dpy, kc, Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  end;
+  kc := XKeysymToKeycode(Dpy, XF86XK_AudioLowerVolume);
+  if kc <> 0 then
+  begin
+    XGrabKey(Dpy, kc, 0, Root, 1, GrabModeAsync, GrabModeAsync);
+    XGrabKey(Dpy, kc, Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  end;
+  kc := XKeysymToKeycode(Dpy, XF86XK_AudioMute);
+  if kc <> 0 then
+  begin
+    XGrabKey(Dpy, kc, 0, Root, 1, GrabModeAsync, GrabModeAsync);
+    XGrabKey(Dpy, kc, Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  end;
+
   TopBarWin := XCreateSimpleWindow(Dpy, Root, 0, 0, ScrW, CharH, 0, 0, VGA_GRAY);
   XSelectInput(Dpy, TopBarWin, ExposureMask or ButtonPressMask or SubstructureNotifyMask);
   InitSystray;
@@ -236,6 +266,7 @@ begin
                 Frames[idx].SavedH := 0;
                 Frames[idx].Desktop := CurrentDesktop;
                 Frames[idx].TileWin := 0;
+                Frames[idx].Fullscreen := False;
                 if not TileRandom then
                   Frames[idx].TileBg := TileColor
                 else
@@ -353,6 +384,20 @@ begin
             begin
               if Ev.xclient.data.l[1] = 0 then // SYSTEM_TRAY_REQUEST_DOCK
                 DockTrayIcon(TWindow(Ev.xclient.data.l[2]));
+            end
+            else if Ev.xclient.message_type = NetWmStateAtom then
+            begin
+              idx := FindByClient(Ev.xclient.window);
+              if (idx >= 0) and
+                 ((TAtom(Ev.xclient.data.l[1]) = NetWmStateFullscreenAtom) or
+                  (TAtom(Ev.xclient.data.l[2]) = NetWmStateFullscreenAtom)) then
+              begin
+                case Ev.xclient.data.l[0] of
+                  0: SetFullscreen(idx, False);
+                  1: SetFullscreen(idx, True);
+                  2: SetFullscreen(idx, not Frames[idx].Fullscreen);
+                end;
+              end;
             end;
           end;
         Expose:
@@ -657,7 +702,22 @@ begin
             else if (ks = XK_q) and ((Ev.xkey.state and (Mod4Mask or ShiftMask)) = (Mod4Mask or ShiftMask)) and (FocusedIdx >= 0) then
               CloseFrame(FocusedIdx)
             else if (ks = XK_Tab) and ((Ev.xkey.state and Mod1Mask) <> 0) then
-              CycleFocus;
+              CycleFocus
+            else if ks = XF86XK_AudioRaiseVolume then
+            begin
+              RunCapture('pactl set-sink-volume @DEFAULT_SINK@ +5% 2>/dev/null');
+              RedrawTopBar;
+            end
+            else if ks = XF86XK_AudioLowerVolume then
+            begin
+              RunCapture('pactl set-sink-volume @DEFAULT_SINK@ -5% 2>/dev/null');
+              RedrawTopBar;
+            end
+            else if ks = XF86XK_AudioMute then
+            begin
+              RunCapture('pactl set-sink-mute @DEFAULT_SINK@ toggle 2>/dev/null');
+              RedrawTopBar;
+            end;
           end;
       end;
     end;
