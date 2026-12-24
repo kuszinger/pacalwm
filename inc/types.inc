@@ -132,6 +132,8 @@ var
 
   LastClickTime: culong = 0;
   LastClickWin: TWindow = 0;
+  ShuttingDown: Boolean = False;
+  ShutdownStartTime: TDateTime = 0;
 
 // Forward declarations
 procedure CloseMenus; forward;

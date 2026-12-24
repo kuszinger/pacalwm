@@ -376,6 +376,11 @@ begin
               end
               else if FocusedIdx = Length(Frames) then
                 FocusedIdx := idx;
+              if ShuttingDown and (Length(Frames) = 0) then
+              begin
+                XSync(Dpy, False);
+                Halt(0);
+              end;
             end;
           end;
         ClientMessage:
@@ -725,6 +730,21 @@ begin
     begin
       RedrawTopBar;
       LastTick := Now;
+    end;
+    if ShuttingDown then
+    begin
+      if Length(Frames) = 0 then
+      begin
+        XSync(Dpy, False);
+        Halt(0);
+      end
+      else if (Now - ShutdownStartTime) * 86400 >= 30.0 then
+      begin
+        for i := 0 to High(Frames) do
+          XKillClient(Dpy, Frames[i].Client);
+        XSync(Dpy, False);
+        Halt(0);
+      end;
     end;
     fpFD_ZERO(Fds);
     fpFD_SET(ConnectionNumber(Dpy), Fds);

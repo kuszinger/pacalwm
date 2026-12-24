@@ -778,14 +778,22 @@ begin
 end;
 
 procedure ShutdownWM;
-// Gracefully closes all client windows, flushes pending X requests, and halts the window manager.
+// Initiates graceful shutdown: sends WM_DELETE_WINDOW to all open windows so they can prompt to save changes.
+// Exits immediately if no windows are open; otherwise the main event loop waits up to 30s before force-killing stuck clients.
 var
   i: Integer;
 begin
+  if Length(Frames) = 0 then
+  begin
+    XSync(Dpy, False);
+    Halt(0);
+  end;
+  if ShuttingDown then Exit;
+  ShuttingDown := True;
+  ShutdownStartTime := Now;
   for i := 0 to High(Frames) do
-    XKillClient(Dpy, Frames[i].Client);
-  XSync(Dpy, False);
-  Halt(0);
+    CloseFrame(i);
+  XFlush(Dpy);
 end;
 
 procedure DoMinimizeAll;
