@@ -39,7 +39,7 @@ The name is a beloved double entendre:
   - Clean shutdown asks open windows to save/close and dynamically terminates systray-parked applications.
 - **Built-in TUI Configuration Utility (`pacalcfg`) & Screenshot Utility (`pacalshot`):**
   - `pacalcfg`: 24-bit VGA Dark Blue (`#000088`) TUI for live editing of colors, font size, desktop count, `Win+D` launcher (`pacal` or `rofi`), and ASCII/ANSI art background (`bgmode` + file picker via `dialog`/`zenity`/`kdialog`).
-  - **ASCII/ANSI Art Backgrounds:** Per-display character-cell desktop wallpapers in `mono`, `vga` (16-color), or `truecolor` modes, cached under `~/.config/pacalwm/`. Automatically uses `chafa` → `img2txt` (`libcaca`) → `jp2a` (falling back to the classic stippled `bgcolor` desktop if none are installed).
+- **ASCII/ANSI Art Backgrounds:** Per-display character-cell desktop wallpapers in `mono`, `vga` (16-color), or `truecolor` modes, cached under `~/.config/pacalwm/`. Automatically uses `chafa` → `img2txt` (`libcaca`) → `jp2a` (falling back to the classic stippled `bgcolor` desktop if none are installed).
   - `pacalshot`: Lightweight capture tool (`--file`, `--clip`, `--full`) using `maim`/`scrot`/`import`, `xclip`, and `notify-send`.
 
 ---
