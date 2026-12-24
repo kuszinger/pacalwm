@@ -59,7 +59,7 @@ The name is a beloved double entendre:
 | `Win + C` / `Win + E` | **Cascade** / **Tile** windows on active display (press again to restore) |
 | `Win + Arrows` / `Win + Shift + Arrows` | Move focus directionally / swap window with neighbor |
 | `Win + L` | Lock screen (`i3lock` / desktop locker) |
-| `Print` / `Shift + Print` / `Win + Shift + S` | Fullscreen clip / area clip / area screenshot to file |
+| `Print` / `Shift + Print` / `Win + Shift + S` | Fullscreen clip / area clip / area screenshot to file *putting full file path to clipboard* |
 | `Ctrl + Alt + Left/Right` | Switch to previous / next virtual desktop |
 | `Win + P` / `Win + W` / `Win + H` | Open **Pacal** / **Window** / **Help** menu |
 | `Arrows` / `Enter` / `Escape` | Navigate menus & submenus (`Left`/`Right` also switches top menus) |
