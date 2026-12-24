@@ -1,0 +1,164 @@
+{
+  PacalWM - Types, Constants and Global Variables
+}
+
+const
+  VGA_BLUE       = $0000AA;
+  VGA_CYAN       = $00AAAA;
+  VGA_WHITE      = $FFFFFF;
+  VGA_YELLOW     = $FFFF55;
+  VGA_GRAY       = $AAAAAA;
+  VGA_DARK_GRAY  = $555555;
+  VGA_BLACK      = $000000;
+  VGA_RED        = $AA0000;
+  VGA_GREEN      = $00AA00;
+
+  BORDER_SIDE    = 6;
+  BORDER_BOTTOM  = 8;
+  TILE_W         = 88;
+  TILE_H         = 116;
+  TILE_GAP       = 6;
+
+  XF86XK_AudioLowerVolume = $1008FF11;
+  XF86XK_AudioMute        = $1008FF12;
+  XF86XK_AudioRaiseVolume = $1008FF13;
+
+  DARK_NORMAL_VGA: array[0..5] of culong = (
+    $000000, // Black
+    $0000AA, // Dark Blue
+    $00AA00, // Dark Green
+    $AA0000, // Red
+    $AA00AA, // Magenta
+    $AA5500  // Brown
+  );
+
+type
+  TNavDirection = (ndLeft, ndRight, ndUp, ndDown);
+
+  TMenuAction = (maExec, maSubmenu, maTile, maCascade, maMinimizeAll, maRestoreAll, maTerm, maCloseWin, maNextWin, maSettings, maReloadConfig, maHelpUrl, maAbout, maExit, maFocusWin, maLockScreen, maSep, maNoop);
+
+  TMenuItem = record
+    LabelStr: string;
+    CmdStr: string;
+    ShortcutStr: string;
+    Action: TMenuAction;
+    SubIdx: Integer;
+    HotkeyPos: Integer;
+  end;
+
+  TPopupMenu = record
+    Win: TWindow;
+    X, Y, W, H: Integer;
+    RowH: Integer;
+    Hover: Integer;
+    IsSubmenu: Boolean;
+    Items: array of TMenuItem;
+  end;
+
+  TFrame = record
+    Client: TWindow;
+    FrameWin: TWindow;
+    ShadowWin: TWindow;
+    TileWin: TWindow;
+    Title: string;
+    Maximized: Boolean;
+    Minimized: Boolean;
+    SavedX, SavedY, SavedW, SavedH: Integer;
+    TileBg: culong;
+    Desktop: Integer;
+    RestoreSaved: Boolean;
+    TileSavedX, TileSavedY, TileSavedW, TileSavedH: Integer;
+    Fullscreen: Boolean;
+    FsSavedX, FsSavedY, FsSavedW, FsSavedH: Integer;
+  end;
+
+var
+  Dpy: PDisplay;
+  ScreenNum: cint;
+  Root: TWindow;
+  ScrW, ScrH: Integer;
+  MainGC, MenuGC, SGC: TGC;
+  Stipple: TPixmap;
+
+  CharW: Integer = 10;
+  CharH: Integer = 22;
+  TitleH: Integer = 22;
+
+  BgColor: culong = VGA_GRAY;
+  WFrameColor: culong = VGA_BLUE;
+  ButtonColor: culong = VGA_YELLOW;
+  FrameColor: culong = VGA_WHITE;
+  TileColor: culong = VGA_BLUE;
+  TileRandom: Boolean = False;
+  WinDLaunch: string = 'rofi';
+
+  TopBarWin: TWindow;
+  FontAscent: Integer = 16;
+  FontW: Integer = 10;
+  TextBaseY: Integer = 16;
+  ActiveMenuTag: Integer = 0; // 0=none, 1=Pacal, 2=Window, 3=Help
+  AboutWin: TWindow = 0;
+  AboutOpen: Boolean = False;
+  NumDesktops: Integer = 4;
+  CurrentDesktop: Integer = 1;
+  DskX: Integer = 202;
+  DskEnd: Integer = 314;
+  TrayIcons: array of TWindow;
+  TrayAtom, TrayOpcodeAtom, ManagerAtom: TAtom;
+  NetSupportedAtom, NetWmStateAtom, NetWmStateFullscreenAtom: TAtom;
+  TrayX: Integer = 400;
+  InfoX: Integer = 100;
+  VolX: Integer = 100;
+  VolEnd: Integer = 190;
+  NetX: Integer = 208;
+  NetEnd: Integer = 288;
+
+  Frames: array of TFrame;
+  FocusedIdx: Integer = -1;
+  LastMinAll: array of TWindow;
+  DesktopLastFocused: array[1..8] of TWindow;
+
+  DragMode: Integer = 0; // 0=none, 1=move, 2=resize
+  DragIdx: Integer = -1;
+  DragStartX, DragStartY, DragOrigX, DragOrigY: Integer;
+
+  MainMenu, SubMenu: TPopupMenu;
+  MenuOpen: Boolean = False;
+  SubMenuOpen: Boolean = False;
+
+  CatNames: array of string;
+  CatApps: array of array of TMenuItem;
+  MRU: array of TWindow;
+
+  LastClickTime: culong = 0;
+  LastClickWin: TWindow = 0;
+
+// Forward declarations
+procedure CloseMenus; forward;
+procedure CloseSubmenu; forward;
+procedure RedrawTopBar; forward;
+procedure RedrawPopup(var m: TPopupMenu); forward;
+procedure SpawnCmd(const cmd: string); forward;
+procedure OpenMainMenu(x, y: Integer); forward;
+procedure OpenWindowMenu(x, y: Integer); forward;
+procedure OpenHelpMenu(x, y: Integer); forward;
+procedure OpenSubmenu(x, y: Integer; subIdx: Integer); forward;
+procedure BuildXdgMenu; forward;
+procedure FocusFrame(idx: Integer); forward;
+procedure ResizeFrame(idx, fw, fh: Integer); forward;
+procedure RestoreFrame(idx: Integer); forward;
+procedure ToggleMaximize(idx: Integer); forward;
+procedure CloseFrame(idx: Integer); forward;
+procedure SwitchDesktop(dest: Integer); forward;
+procedure CycleFocus; forward;
+procedure LayoutTiles; forward;
+procedure RedrawFrame(idx: Integer); forward;
+procedure RedrawTile(idx: Integer); forward;
+procedure SendConfigureNotify(idx: Integer); forward;
+procedure DoCascade; forward;
+procedure DoTile; forward;
+procedure LockScreen; forward;
+procedure ShutdownWM; forward;
+procedure ShowAboutDialog; forward;
+procedure CloseAbout; forward;
+procedure SetFullscreen(idx: Integer; enable: Boolean); forward;

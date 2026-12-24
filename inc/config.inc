@@ -1,0 +1,113 @@
+{
+  PacalWM - Configuration loader and VGA color mapping
+}
+
+function VgaColorByName(const s: string; defVal: culong): culong;
+// Translates a case-insensitive VGA color name string into a 24-bit RGB pixel value.
+// Returns defVal if the name string is not recognized.
+var
+  k: string;
+begin
+  k := LowerCase(Trim(s));
+  if k = 'black' then Exit($000000);
+  if k = 'blue' then Exit($0000AA);
+  if k = 'green' then Exit($00AA00);
+  if k = 'cyan' then Exit($00AAAA);
+  if k = 'red' then Exit($AA0000);
+  if k = 'magenta' then Exit($AA00AA);
+  if k = 'brown' then Exit($AA5500);
+  if (k = 'grey') or (k = 'gray') then Exit($AAAAAA);
+  if k = 'darkgray' then Exit($555555);
+  if k = 'lightblue' then Exit($5555FF);
+  if k = 'lightgreen' then Exit($55FF55);
+  if k = 'lightcyan' then Exit($55FFFF);
+  if k = 'lightred' then Exit($FF5555);
+  if k = 'lightmagenta' then Exit($FF55FF);
+  if k = 'yellow' then Exit($FFFF55);
+  if k = 'white' then Exit($FFFFFF);
+  Result := defVal;
+end;
+
+procedure LoadConfig;
+// Parses ~/.pacal.conf for appearance options (colors, character cell dimensions).
+// Automatically creates a well-commented default configuration file if none is found.
+var
+  Path, Line, K, V: string;
+  SL: TStringList;
+  i, p, cw, ch: Integer;
+begin
+  Path := GetEnvironmentVariable('HOME') + '/.pacal.conf';
+  if not FileExists(Path) then
+  begin
+    SL := TStringList.Create;
+    try
+      SL.Add('# PacalWM configuration file (~/.pacal.conf)');
+      SL.Add('# VGA color names: black, blue, green, cyan, red, magenta, brown, grey,');
+      SL.Add('#                  darkgray, lightblue, lightgreen, lightcyan, lightred,');
+      SL.Add('#                  lightmagenta, yellow, white');
+      SL.Add('# tilecolor also accepts: random (picks a random dark VGA color per tile)');
+      SL.Add('');
+      SL.Add('charsize=10x22');
+      SL.Add('bgcolor=grey');
+      SL.Add('wframecolor=blue');
+      SL.Add('buttoncolor=yellow');
+      SL.Add('framecolor=white');
+      SL.Add('tilecolor=blue');
+      SL.SaveToFile(Path);
+    finally
+      SL.Free;
+    end;
+  end;
+
+  SL := TStringList.Create;
+  try
+    SL.LoadFromFile(Path);
+    for i := 0 to SL.Count - 1 do
+    begin
+      Line := Trim(SL[i]);
+      if (Line = '') or (Line[1] = '#') then Continue;
+      p := Pos('=', Line);
+      if p = 0 then Continue;
+      K := LowerCase(Trim(Copy(Line, 1, p - 1)));
+      V := LowerCase(Trim(Copy(Line, p + 1, Length(Line))));
+      if K = 'charsize' then
+      begin
+        p := Pos('x', V);
+        if p > 0 then
+        begin
+          cw := StrToIntDef(Copy(V, 1, p - 1), 10);
+          ch := StrToIntDef(Copy(V, p + 1, Length(V)), 22);
+          if cw >= 6 then CharW := cw;
+          if ch >= 12 then CharH := ch;
+          TitleH := CharH;
+        end;
+      end
+      else if K = 'bgcolor' then BgColor := VgaColorByName(V, VGA_GRAY)
+      else if K = 'wframecolor' then WFrameColor := VgaColorByName(V, VGA_BLUE)
+      else if K = 'buttoncolor' then ButtonColor := VgaColorByName(V, VGA_YELLOW)
+      else if K = 'framecolor' then FrameColor := VgaColorByName(V, VGA_WHITE)
+      else if K = 'tilecolor' then
+      begin
+        if V = 'random' then TileRandom := True
+        else
+        begin
+          TileRandom := False;
+          TileColor := VgaColorByName(V, VGA_BLUE);
+        end;
+      end
+      else if K = 'desktops' then
+      begin
+        NumDesktops := StrToIntDef(V, 4);
+        if NumDesktops < 1 then NumDesktops := 1;
+        if NumDesktops > 8 then NumDesktops := 8;
+      end
+      else if K = 'windlaunch' then
+      begin
+        if (V = 'pacal') or (V = 'rofi') then
+          WinDLaunch := V;
+      end;
+    end;
+  finally
+    SL.Free;
+  end;
+end;

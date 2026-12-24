@@ -1,0 +1,259 @@
+{
+  PacalWM - Common utilities, string converters, and process launchers
+}
+
+function XErrorHandler(d: PDisplay; ev: PXErrorEvent): LongInt; cdecl;
+// Suppresses asynchronous X11 protocol errors such as BadWindow and BadDrawable.
+// These errors occur naturally when clients close their windows while WM requests are in flight.
+begin
+  Result := 0;
+end;
+
+function ToAsciiSafe(const s: string): string;
+// Converts incoming UTF-8 text for display with 8-bit X11 bitmap fonts (ISO-8859-1).
+// Preserves authentic Latin-1 accented characters (á, é, í, ó, ö, ú, ü, Á, É, Í, Ó, Ö, Ú, Ü, etc.)
+// by translating their 2-byte UTF-8 encodings into standard single-byte Latin-1 codes.
+// For characters outside Latin-1 (such as double-acute ő, ű), maps them cleanly to Latin-1 counterparts (ö, ü).
+var
+  i, len: Integer;
+  b, b2: Byte;
+  u: Word;
+begin
+  Result := '';
+  i := 1;
+  len := Length(s);
+  while i <= len do
+  begin
+    b := Byte(s[i]);
+    if b < 128 then
+    begin
+      if (b >= 32) and (b <= 126) then
+        Result := Result + Char(b);
+      Inc(i);
+    end
+    else if ((b and $E0) = $C0) and (i < len) then
+    begin
+      b2 := Byte(s[i + 1]);
+      u := ((Word(b and $1F) shl 6) or Word(b2 and $3F));
+      case u of
+        160..255:
+          Result := Result + Char(Byte(u));
+
+        // Hungarian double-acute: ő ($0151 = 337) -> ö (246), ű ($0171 = 369) -> ü (252)
+        337: Result := Result + Char(246); // ő -> ö
+        369: Result := Result + Char(252); // ű -> ü
+        336: Result := Result + Char(214); // Ő -> Ö
+        368: Result := Result + Char(220); // Ű -> Ü
+
+        // Other common Latin extended characters mapped to Latin-1
+        256, 258, 260: Result := Result + Char(193); // Ā, Ă, Ą -> Á
+        257, 259, 261: Result := Result + Char(225); // ā, ă, ą -> á
+        262, 264, 268: Result := Result + Char(199); // Ć, Ĉ, Č -> Ç
+        263, 265, 269: Result := Result + Char(231); // ć, ĉ, č -> ç
+        270, 272:      Result := Result + 'D';
+        271, 273:      Result := Result + 'd';
+        274, 276, 278, 280, 282: Result := Result + Char(201); // Ē, Ĕ, Ė, Ę, Ě -> É
+        275, 277, 279, 281, 283: Result := Result + Char(233); // ē, ĕ, ė, ę, ě -> é
+        304:           Result := Result + Char(205); // İ -> Í
+        305:           Result := Result + 'i';       // ı -> i
+        321:           Result := Result + 'L';       // Ł -> L
+        322:           Result := Result + 'l';       // ł -> l
+        323, 325, 327: Result := Result + Char(209); // Ń, Ņ, Ň -> Ñ
+        324, 326, 328: Result := Result + Char(241); // ń, ņ, ň -> ñ
+        332, 334:      Result := Result + Char(211); // Ō, Ŏ -> Ó
+        333, 335:      Result := Result + Char(243); // ō, ŏ -> ó
+        340, 342, 344: Result := Result + 'R';       // Ŕ, Ŗ, Ř -> R
+        341, 343, 345: Result := Result + 'r';       // ŕ, ŗ, ř -> r
+        346, 348, 350, 352: Result := Result + 'S'; // Ś, Ŝ, Ş, Š -> S
+        347, 349, 351, 353: Result := Result + 's'; // ś, ŝ, ş, š -> s
+        354, 356, 358: Result := Result + 'T';       // Ţ, Ť, Ŧ -> T
+        355, 357, 359: Result := Result + 't';       // ţ, ť, ŧ -> t
+        360, 362, 364, 366: Result := Result + Char(218); // Ū, Ŭ, Ů, Ű -> Ú
+        361, 363, 365, 367: Result := Result + Char(250); // ū, ŭ, ů, ű -> ú
+        377, 379, 381: Result := Result + 'Z';       // Ź, Ż, Ž -> Z
+        378, 380, 382: Result := Result + 'z';       // ź, ż, ž -> z
+      else
+        Result := Result + '?';
+      end;
+      Inc(i, 2);
+    end
+    else
+    begin
+      Inc(i);
+    end;
+  end;
+end;
+
+function HasProgram(const name: string): Boolean;
+// Checks if an executable is present in PATH or by full path.
+var
+  paths, p: string;
+  idx: Integer;
+begin
+  if Pos('/', name) > 0 then
+    Exit(FileExists(name));
+  paths := GetEnvironmentVariable('PATH');
+  while Length(paths) > 0 do
+  begin
+    idx := Pos(':', paths);
+    if idx > 0 then
+    begin
+      p := Copy(paths, 1, idx - 1);
+      Delete(paths, 1, idx);
+    end
+    else
+    begin
+      p := paths;
+      paths := '';
+    end;
+    if (p <> '') and FileExists(p + '/' + name) then
+      Exit(True);
+  end;
+  Result := False;
+end;
+
+procedure SpawnCmd(const cmd: string);
+// Forks and executes an external shell command in a detached session.
+// Prevents child processes from blocking the window manager or creating zombie processes.
+var
+  pid: TPid;
+begin
+  pid := fpFork;
+  if pid = 0 then
+  begin
+    fpSetSid;
+    fpExecl('/bin/sh', ['-c', cmd]);
+    fpExit(127);
+  end;
+end;
+
+function RunCapture(const cmd: string): string;
+// Executes a shell command synchronously and captures its standard output into a string.
+// Used for querying system indicators such as volume, memory, network, and battery status.
+var
+  f: Text;
+  line: string;
+begin
+  Result := '';
+  if POpen(f, cmd, 'r') = 0 then
+  begin
+    while not Eof(f) do
+    begin
+      ReadLn(f, line);
+      if Result <> '' then Result := Result + LineEnding;
+      Result := Result + line;
+    end;
+    PClose(f);
+  end;
+end;
+
+procedure DrawTextStr(win: TWindow; gc: TGC; x, y: Integer; const s: string);
+// Renders text using XDrawString after validating that the string is non-empty.
+// Avoids unnecessary X11 protocol requests for blank strings.
+begin
+  if s <> '' then
+    XDrawString(Dpy, win, gc, x, y, PChar(s), Length(s));
+end;
+
+function FindByClient(w: TWindow): Integer;
+// Searches active frames for a matching client window ID.
+// Returns the index in the Frames array, or -1 if the window is untracked.
+var i: Integer;
+begin
+  for i := 0 to High(Frames) do
+    if Frames[i].Client = w then Exit(i);
+  Result := -1;
+end;
+
+function FindByFrame(w: TWindow): Integer;
+// Searches active frames for a matching frame parent window ID.
+// Returns the index in the Frames array, or -1 if not found.
+var i: Integer;
+begin
+  for i := 0 to High(Frames) do
+    if Frames[i].FrameWin = w then Exit(i);
+  Result := -1;
+end;
+
+function FindByTile(w: TWindow): Integer;
+// Searches active frames for a matching minimized desktop tile window ID.
+// Returns the index in the Frames array, or -1 if not found.
+var i: Integer;
+begin
+  for i := 0 to High(Frames) do
+    if Frames[i].TileWin = w then Exit(i);
+  Result := -1;
+end;
+
+function IsTransientOrPopup(w: TWindow): Boolean;
+// Detects popups, combo boxes, tooltips, and notification windows.
+// Prevents reparenting non-decorated utility popovers (such as LibreOffice and GTK dropdown menus).
+var
+  actualType: TAtom;
+  actualFormat: cint;
+  nItems, bytesAfter: culong;
+  prop: PByte;
+  atomVal: PAtom;
+  netWmType, netTypeCombo, netTypeDMenu, netTypePMenu, netTypeTooltip, netTypeNotif: TAtom;
+  i: culong;
+begin
+  Result := False;
+  netWmType := XInternAtom(Dpy, '_NET_WM_WINDOW_TYPE', False);
+  netTypeCombo := XInternAtom(Dpy, '_NET_WM_WINDOW_TYPE_COMBO', False);
+  netTypeDMenu := XInternAtom(Dpy, '_NET_WM_WINDOW_TYPE_DROPDOWN_MENU', False);
+  netTypePMenu := XInternAtom(Dpy, '_NET_WM_WINDOW_TYPE_POPUP_MENU', False);
+  netTypeTooltip := XInternAtom(Dpy, '_NET_WM_WINDOW_TYPE_TOOLTIP', False);
+  netTypeNotif := XInternAtom(Dpy, '_NET_WM_WINDOW_TYPE_NOTIFICATION', False);
+
+  prop := nil;
+  if XGetWindowProperty(Dpy, w, netWmType, 0, 8, False, 4 {XA_ATOM},
+    @actualType, @actualFormat, @nItems, @bytesAfter, @prop) = 0 then
+  begin
+    if (prop <> nil) and (nItems > 0) then
+    begin
+      atomVal := PAtom(prop);
+      for i := 0 to nItems - 1 do
+      begin
+        if (atomVal^ = netTypeCombo) or (atomVal^ = netTypeDMenu) or
+           (atomVal^ = netTypePMenu) or (atomVal^ = netTypeTooltip) or
+           (atomVal^ = netTypeNotif) then
+        begin
+          Result := True;
+          Break;
+        end;
+        Inc(atomVal);
+      end;
+      XFree(prop);
+    end;
+  end;
+end;
+
+function FetchTitle(client: TWindow): string;
+// Queries _NET_WM_NAME (UTF8) and WM_NAME properties to retrieve a client's window title.
+// Falls back to 'Untitled' if no title property is set by the client.
+var
+  netName, utf8Atom, actualType: TAtom;
+  actualFormat: cint;
+  nitems, bytesAfter: culong;
+  prop: PChar;
+  wmName: PChar;
+begin
+  Result := 'Untitled';
+  netName := XInternAtom(Dpy, '_NET_WM_NAME', False);
+  utf8Atom := XInternAtom(Dpy, 'UTF8_STRING', False);
+  prop := nil;
+  if (XGetWindowProperty(Dpy, client, netName, 0, 256, False, utf8Atom,
+        @actualType, @actualFormat, @nitems, @bytesAfter, @prop) = Success) and (prop <> nil) then
+  begin
+    if nitems > 0 then Result := ToAsciiSafe(StrPas(prop));
+    XFree(prop);
+    if Result <> '' then Exit;
+  end;
+  wmName := nil;
+  if (XFetchName(Dpy, client, @wmName) <> 0) and (wmName <> nil) then
+  begin
+    Result := ToAsciiSafe(StrPas(wmName));
+    XFree(wmName);
+  end;
+  if Result = '' then Result := 'Untitled';
+end;
