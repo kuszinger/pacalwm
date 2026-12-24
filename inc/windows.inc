@@ -2,6 +2,141 @@
   PacalWM - Window management, navigation, MRU, tiling, cascade, swapping, workspace switching
 }
 
+procedure DetectMonitors;
+// Queries connected monitors via xrandr --listmonitors and populates the Monitors array.
+// Falls back to a single monitor covering ScrW x ScrH if xrandr is unavailable.
+var
+  outStr, line, geom, wStr, hStr, xStr, yStr, mName: string;
+  sl, tok: TStringList;
+  i, px, pSlash, pPlus1, pPlus2, mw, mh, mx, my, idx: Integer;
+begin
+  SetLength(Monitors, 0);
+  outStr := RunCapture('xrandr --listmonitors 2>/dev/null');
+  sl := TStringList.Create;
+  tok := TStringList.Create;
+  try
+    sl.Text := outStr;
+    for i := 0 to sl.Count - 1 do
+    begin
+      line := Trim(sl[i]);
+      if (line = '') or (Pos('Monitors:', line) = 1) then Continue;
+      tok.Clear;
+      tok.Delimiter := ' ';
+      tok.StrictDelimiter := False;
+      tok.DelimitedText := line;
+      if tok.Count >= 4 then
+      begin
+        geom := tok[2];
+        mName := tok[tok.Count - 1];
+        px := Pos('x', geom);
+        pPlus1 := Pos('+', geom);
+        if (px > 1) and (pPlus1 > px) then
+        begin
+          wStr := Copy(geom, 1, px - 1);
+          pSlash := Pos('/', wStr);
+          if pSlash > 0 then wStr := Copy(wStr, 1, pSlash - 1);
+
+          hStr := Copy(geom, px + 1, pPlus1 - px - 1);
+          pSlash := Pos('/', hStr);
+          if pSlash > 0 then hStr := Copy(hStr, 1, pSlash - 1);
+
+          geom := Copy(geom, pPlus1 + 1, Length(geom));
+          pPlus2 := Pos('+', geom);
+          if pPlus2 > 1 then
+          begin
+            xStr := Copy(geom, 1, pPlus2 - 1);
+            yStr := Copy(geom, pPlus2 + 1, Length(geom));
+            mw := StrToIntDef(wStr, 0);
+            mh := StrToIntDef(hStr, 0);
+            mx := StrToIntDef(xStr, 0);
+            my := StrToIntDef(yStr, 0);
+            if (mw > 0) and (mh > 0) then
+            begin
+              idx := Length(Monitors);
+              SetLength(Monitors, idx + 1);
+              Monitors[idx].X := mx;
+              Monitors[idx].Y := my;
+              Monitors[idx].W := mw;
+              Monitors[idx].H := mh;
+              Monitors[idx].Name := mName;
+            end;
+          end;
+        end;
+      end;
+    end;
+  finally
+    tok.Free;
+    sl.Free;
+  end;
+
+  if Length(Monitors) = 0 then
+  begin
+    SetLength(Monitors, 1);
+    Monitors[0].X := 0;
+    Monitors[0].Y := 0;
+    Monitors[0].W := ScrW;
+    Monitors[0].H := ScrH;
+    Monitors[0].Name := 'default';
+  end;
+end;
+
+function GetBarMonIdx: Integer;
+begin
+  if (BarDisplay >= 0) and (BarDisplay <= High(Monitors)) then
+    Result := BarDisplay
+  else
+    Result := 0;
+end;
+
+function GetMonitorAt(x, y: Integer): Integer;
+var
+  i: Integer;
+begin
+  for i := 0 to High(Monitors) do
+    if (x >= Monitors[i].X) and (x < Monitors[i].X + Monitors[i].W) and
+       (y >= Monitors[i].Y) and (y < Monitors[i].Y + Monitors[i].H) then
+      Exit(i);
+  Result := 0;
+end;
+
+function GetActiveMonitor: Integer;
+var
+  attr: TXWindowAttributes;
+  rootRet, childRet: TWindow;
+  rx, ry, wx, wy: cint;
+  maskRet: cuint;
+begin
+  if (FocusedIdx >= 0) and (FocusedIdx <= High(Frames)) and
+     (not Frames[FocusedIdx].Minimized) and (Frames[FocusedIdx].Desktop = CurrentDesktop) then
+  begin
+    if XGetWindowAttributes(Dpy, Frames[FocusedIdx].FrameWin, @attr) <> 0 then
+      Exit(GetMonitorAt(attr.x + attr.width div 2, attr.y + attr.height div 2));
+  end;
+  if XQueryPointer(Dpy, Root, @rootRet, @childRet, @rx, @ry, @wx, @wy, @maskRet) then
+    Exit(GetMonitorAt(rx, ry));
+  Result := 0;
+end;
+
+procedure PositionTopBar;
+var
+  m: TMonitor;
+begin
+  if Length(Monitors) = 0 then Exit;
+  m := Monitors[GetBarMonIdx];
+  XMoveResizeWindow(Dpy, TopBarWin, m.X, m.Y, m.W, CharH);
+  DetectMonitors;
+  PositionTopBar;
+end;
+
+procedure MoveBarToNextDisplay;
+begin
+  DetectMonitors;
+  if Length(Monitors) <= 1 then Exit;
+  BarDisplay := (BarDisplay + 1) mod Length(Monitors);
+  PositionTopBar;
+  SaveBarDisplayConfig;
+end;
+
 function GetRandomTileBg: culong;
 // Selects a random dark or normal VGA background color for minimized desktop tiles.
 // Excludes all light colors and never matches the active frame text or button color to guarantee contrast.
@@ -167,7 +302,8 @@ begin
     XSetInputFocus(Dpy, Root, RevertToPointerRoot, CurrentTime);
   end;
 
-  RedrawTopBar;
+  DetectMonitors;
+  PositionTopBar;
 end;
 
 procedure CycleFocus;
@@ -422,10 +558,12 @@ begin
 end;
 
 procedure ToggleMaximize(idx: Integer);
-// Toggles a window between its user-set floating geometry and maximized full-workspace dimensions.
+// Toggles a window between its user-set floating geometry and maximized full-workspace dimensions on its monitor.
 // Preserves saved position and size so they can be accurately restored.
 var
   attr: TXWindowAttributes;
+  mIdx, topY: Integer;
+  M: TMonitor;
 begin
   if not Frames[idx].Maximized then
   begin
@@ -434,9 +572,13 @@ begin
     Frames[idx].SavedY := attr.y;
     Frames[idx].SavedW := attr.width;
     Frames[idx].SavedH := attr.height;
-    XMoveWindow(Dpy, Frames[idx].FrameWin, 0, CharH);
-    XMoveWindow(Dpy, Frames[idx].ShadowWin, CharW, CharH * 2);
-    ResizeFrame(idx, ScrW, ScrH - CharH);
+    mIdx := GetMonitorAt(attr.x + attr.width div 2, attr.y + attr.height div 2);
+    M := Monitors[mIdx];
+    topY := M.Y;
+    if mIdx = GetBarMonIdx then topY := M.Y + CharH;
+    XMoveWindow(Dpy, Frames[idx].FrameWin, M.X, topY);
+    XMoveWindow(Dpy, Frames[idx].ShadowWin, M.X + CharW, topY + CharH);
+    ResizeFrame(idx, M.W, M.Y + M.H - topY);
     Frames[idx].Maximized := True;
     SendConfigureNotify(idx);
   end
@@ -471,9 +613,11 @@ begin
 end;
 
 procedure SetFullscreen(idx: Integer; enable: Boolean);
-// Toggles EWMH _NET_WM_STATE_FULLSCREEN for a client window, covering the entire screen including TopBarWin.
+// Toggles EWMH _NET_WM_STATE_FULLSCREEN for a client window, covering its monitor including TopBarWin.
 var
   attr: TXWindowAttributes;
+  mIdx: Integer;
+  M: TMonitor;
 begin
   if (idx < 0) or (idx > High(Frames)) then Exit;
   if enable and (not Frames[idx].Fullscreen) then
@@ -484,6 +628,7 @@ begin
       Frames[idx].FsSavedY := attr.y;
       Frames[idx].FsSavedW := attr.width;
       Frames[idx].FsSavedH := attr.height;
+      mIdx := GetMonitorAt(attr.x + attr.width div 2, attr.y + attr.height div 2);
     end
     else
     begin
@@ -491,11 +636,13 @@ begin
       Frames[idx].FsSavedY := CharH + 10;
       Frames[idx].FsSavedW := 640;
       Frames[idx].FsSavedH := 480;
+      mIdx := 0;
     end;
+    M := Monitors[mIdx];
     Frames[idx].Fullscreen := True;
     XUnmapWindow(Dpy, Frames[idx].ShadowWin);
-    XMoveResizeWindow(Dpy, Frames[idx].FrameWin, 0, 0, ScrW, ScrH);
-    XMoveResizeWindow(Dpy, Frames[idx].Client, 0, 0, ScrW, ScrH);
+    XMoveResizeWindow(Dpy, Frames[idx].FrameWin, M.X, M.Y, M.W, M.H);
+    XMoveResizeWindow(Dpy, Frames[idx].Client, 0, 0, M.W, M.H);
     XRaiseWindow(Dpy, Frames[idx].FrameWin);
     XChangeProperty(Dpy, Frames[idx].Client, NetWmStateAtom, 4 {XA_ATOM}, 32,
       PropModeReplace, @NetWmStateFullscreenAtom, 1);
@@ -538,20 +685,31 @@ begin
 end;
 
 procedure DoCascade;
-// Cascades all non-minimized windows with stepped offsets, matching classic Borland Turbo Pascal.
+// Cascades all non-minimized windows on the active monitor with stepped offsets, matching classic Borland Turbo Pascal.
 // Toggles between cascaded positions and restored original geometry when invoked consecutively.
 var
   openIdx: array of Integer;
-  i, k, count, stepX, stepY, maxStep, w, h, x, y: Integer;
+  i, k, count, stepX, stepY, maxStep, w, h, x, y, mIdx, topY, availH: Integer;
   allRestorable: Boolean;
   attr: TXWindowAttributes;
+  M: TMonitor;
 begin
+  mIdx := GetActiveMonitor;
+  M := Monitors[mIdx];
+  topY := M.Y;
+  if mIdx = GetBarMonIdx then topY := M.Y + CharH;
+  availH := (M.Y + M.H) - topY;
+
   SetLength(openIdx, 0);
   for i := 0 to High(Frames) do
     if not Frames[i].Minimized and (Frames[i].Desktop = CurrentDesktop) then
     begin
-      SetLength(openIdx, Length(openIdx) + 1);
-      openIdx[High(openIdx)] := i;
+      if (XGetWindowAttributes(Dpy, Frames[i].FrameWin, @attr) <> 0) and
+         (GetMonitorAt(attr.x + attr.width div 2, attr.y + attr.height div 2) = mIdx) then
+      begin
+        SetLength(openIdx, Length(openIdx) + 1);
+        openIdx[High(openIdx)] := i;
+      end;
     end;
 
   count := Length(openIdx);
@@ -604,8 +762,8 @@ begin
   maxStep := count - 1;
   if maxStep > 8 then maxStep := 8;
 
-  w := ScrW - maxStep * stepX;
-  h := (ScrH - CharH) - maxStep * stepY;
+  w := M.W - maxStep * stepX;
+  h := availH - maxStep * stepY;
   if w < 240 then w := 240;
   if h < 160 then h := 160;
 
@@ -613,12 +771,12 @@ begin
   begin
     i := openIdx[k];
     Frames[i].Maximized := False;
-    x := (k mod 9) * stepX;
-    y := CharH + (k mod 9) * stepY;
-    if x + w > ScrW then x := ScrW - w;
-    if y + h > ScrH then y := ScrH - h;
-    if x < 0 then x := 0;
-    if y < CharH then y := CharH;
+    x := M.X + (k mod 9) * stepX;
+    y := topY + (k mod 9) * stepY;
+    if x + w > M.X + M.W then x := M.X + M.W - w;
+    if y + h > M.Y + M.H then y := M.Y + M.H - h;
+    if x < M.X then x := M.X;
+    if y < topY then y := topY;
 
     XMoveWindow(Dpy, Frames[i].FrameWin, x, y);
     XMoveWindow(Dpy, Frames[i].ShadowWin, x + CharW, y + CharH);
@@ -630,19 +788,28 @@ begin
 end;
 
 procedure DoTile;
-// Tiles up to the 4 most recently used windows (1=maximize, 2=split, 3=2 up 1 below, 4=2x2 grid).
+// Tiles up to the 4 most recently used windows on the active monitor (1=maximize, 2=split, 3=2 up 1 below, 4=2x2 grid).
 // Toggles between tiled layout and restored original geometry when invoked consecutively.
 var
   targets: array of Integer;
-  i, j, count, topY, availH, halfW, halfH: Integer;
+  i, j, count, topY, availH, halfW, halfH, mIdx: Integer;
   found, allRestorable: Boolean;
   attr: TXWindowAttributes;
+  M: TMonitor;
 begin
+  mIdx := GetActiveMonitor;
+  M := Monitors[mIdx];
+  topY := M.Y;
+  if mIdx = GetBarMonIdx then topY := M.Y + CharH;
+  availH := (M.Y + M.H) - topY;
+
   SetLength(targets, 0);
   for i := 0 to High(MRU) do
   begin
     j := FindByClient(MRU[i]);
-    if (j >= 0) and not Frames[j].Minimized and (Frames[j].Desktop = CurrentDesktop) then
+    if (j >= 0) and not Frames[j].Minimized and (Frames[j].Desktop = CurrentDesktop) and
+       (XGetWindowAttributes(Dpy, Frames[j].FrameWin, @attr) <> 0) and
+       (GetMonitorAt(attr.x + attr.width div 2, attr.y + attr.height div 2) = mIdx) then
     begin
       found := False;
       for count := 0 to High(targets) do
@@ -659,7 +826,9 @@ begin
   begin
     for i := High(Frames) downto 0 do
     begin
-      if not Frames[i].Minimized and (Frames[i].Desktop = CurrentDesktop) then
+      if not Frames[i].Minimized and (Frames[i].Desktop = CurrentDesktop) and
+         (XGetWindowAttributes(Dpy, Frames[i].FrameWin, @attr) <> 0) and
+         (GetMonitorAt(attr.x + attr.width div 2, attr.y + attr.height div 2) = mIdx) then
       begin
         found := False;
         for count := 0 to High(targets) do
@@ -714,9 +883,7 @@ begin
     end;
   end;
 
-  topY := CharH;
-  availH := ScrH - topY;
-  halfW := ScrW div 2;
+  halfW := M.W div 2;
   halfH := availH div 2;
 
   case count of
@@ -727,51 +894,51 @@ begin
         Frames[targets[0]].SavedW := Frames[targets[0]].TileSavedW;
         Frames[targets[0]].SavedH := Frames[targets[0]].TileSavedH;
         Frames[targets[0]].Maximized := True;
-        XMoveWindow(Dpy, Frames[targets[0]].FrameWin, 0, topY);
-        XMoveWindow(Dpy, Frames[targets[0]].ShadowWin, CharW, topY + CharH);
-        ResizeFrame(targets[0], ScrW, availH);
+        XMoveWindow(Dpy, Frames[targets[0]].FrameWin, M.X, topY);
+        XMoveWindow(Dpy, Frames[targets[0]].ShadowWin, M.X + CharW, topY + CharH);
+        ResizeFrame(targets[0], M.W, availH);
         FocusFrame(targets[0]);
       end;
     2:
       begin
         for i := 0 to 1 do Frames[targets[i]].Maximized := False;
-        XMoveWindow(Dpy, Frames[targets[0]].FrameWin, 0, topY);
-        XMoveWindow(Dpy, Frames[targets[0]].ShadowWin, CharW, topY + CharH);
+        XMoveWindow(Dpy, Frames[targets[0]].FrameWin, M.X, topY);
+        XMoveWindow(Dpy, Frames[targets[0]].ShadowWin, M.X + CharW, topY + CharH);
         ResizeFrame(targets[0], halfW, availH);
-        XMoveWindow(Dpy, Frames[targets[1]].FrameWin, halfW, topY);
-        XMoveWindow(Dpy, Frames[targets[1]].ShadowWin, halfW + CharW, topY + CharH);
-        ResizeFrame(targets[1], ScrW - halfW, availH);
+        XMoveWindow(Dpy, Frames[targets[1]].FrameWin, M.X + halfW, topY);
+        XMoveWindow(Dpy, Frames[targets[1]].ShadowWin, M.X + halfW + CharW, topY + CharH);
+        ResizeFrame(targets[1], M.W - halfW, availH);
         FocusFrame(targets[0]);
       end;
     3:
       begin
         for i := 0 to 2 do Frames[targets[i]].Maximized := False;
-        XMoveWindow(Dpy, Frames[targets[0]].FrameWin, 0, topY);
-        XMoveWindow(Dpy, Frames[targets[0]].ShadowWin, CharW, topY + CharH);
+        XMoveWindow(Dpy, Frames[targets[0]].FrameWin, M.X, topY);
+        XMoveWindow(Dpy, Frames[targets[0]].ShadowWin, M.X + CharW, topY + CharH);
         ResizeFrame(targets[0], halfW, halfH);
-        XMoveWindow(Dpy, Frames[targets[1]].FrameWin, halfW, topY);
-        XMoveWindow(Dpy, Frames[targets[1]].ShadowWin, halfW + CharW, topY + CharH);
-        ResizeFrame(targets[1], ScrW - halfW, halfH);
-        XMoveWindow(Dpy, Frames[targets[2]].FrameWin, 0, topY + halfH);
-        XMoveWindow(Dpy, Frames[targets[2]].ShadowWin, CharW, topY + halfH + CharH);
-        ResizeFrame(targets[2], ScrW, availH - halfH);
+        XMoveWindow(Dpy, Frames[targets[1]].FrameWin, M.X + halfW, topY);
+        XMoveWindow(Dpy, Frames[targets[1]].ShadowWin, M.X + halfW + CharW, topY + CharH);
+        ResizeFrame(targets[1], M.W - halfW, halfH);
+        XMoveWindow(Dpy, Frames[targets[2]].FrameWin, M.X, topY + halfH);
+        XMoveWindow(Dpy, Frames[targets[2]].ShadowWin, M.X + CharW, topY + halfH + CharH);
+        ResizeFrame(targets[2], M.W, availH - halfH);
         FocusFrame(targets[0]);
       end;
     4:
       begin
         for i := 0 to 3 do Frames[targets[i]].Maximized := False;
-        XMoveWindow(Dpy, Frames[targets[0]].FrameWin, 0, topY);
-        XMoveWindow(Dpy, Frames[targets[0]].ShadowWin, CharW, topY + CharH);
+        XMoveWindow(Dpy, Frames[targets[0]].FrameWin, M.X, topY);
+        XMoveWindow(Dpy, Frames[targets[0]].ShadowWin, M.X + CharW, topY + CharH);
         ResizeFrame(targets[0], halfW, halfH);
-        XMoveWindow(Dpy, Frames[targets[1]].FrameWin, halfW, topY);
-        XMoveWindow(Dpy, Frames[targets[1]].ShadowWin, halfW + CharW, topY + CharH);
-        ResizeFrame(targets[1], ScrW - halfW, halfH);
-        XMoveWindow(Dpy, Frames[targets[2]].FrameWin, 0, topY + halfH);
-        XMoveWindow(Dpy, Frames[targets[2]].ShadowWin, CharW, topY + halfH + CharH);
+        XMoveWindow(Dpy, Frames[targets[1]].FrameWin, M.X + halfW, topY);
+        XMoveWindow(Dpy, Frames[targets[1]].ShadowWin, M.X + halfW + CharW, topY + CharH);
+        ResizeFrame(targets[1], M.W - halfW, halfH);
+        XMoveWindow(Dpy, Frames[targets[2]].FrameWin, M.X, topY + halfH);
+        XMoveWindow(Dpy, Frames[targets[2]].ShadowWin, M.X + CharW, topY + halfH + CharH);
         ResizeFrame(targets[2], halfW, availH - halfH);
-        XMoveWindow(Dpy, Frames[targets[3]].FrameWin, halfW, topY + halfH);
-        XMoveWindow(Dpy, Frames[targets[3]].ShadowWin, halfW + CharW, topY + halfH + CharH);
-        ResizeFrame(targets[3], ScrW - halfW, availH - halfH);
+        XMoveWindow(Dpy, Frames[targets[3]].FrameWin, M.X + halfW, topY + halfH);
+        XMoveWindow(Dpy, Frames[targets[3]].ShadowWin, M.X + halfW + CharW, topY + halfH + CharH);
+        ResizeFrame(targets[3], M.W - halfW, availH - halfH);
         FocusFrame(targets[0]);
       end;
   end;
@@ -889,5 +1056,6 @@ begin
     if not Frames[i].Minimized then
       RedrawFrame(i);
   end;
-  RedrawTopBar;
+  DetectMonitors;
+  PositionTopBar;
 end;

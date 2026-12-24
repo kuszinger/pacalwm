@@ -105,8 +105,47 @@ begin
       begin
         if (V = 'pacal') or (V = 'rofi') then
           WinDLaunch := V;
+      end
+      else if K = 'bardisplay' then
+      begin
+        BarDisplay := StrToIntDef(V, 0);
+        if BarDisplay < 0 then BarDisplay := 0;
       end;
     end;
+  finally
+    SL.Free;
+  end;
+end;
+
+procedure SaveBarDisplayConfig;
+// Persists BarDisplay into ~/.pacal.conf so the top bar returns to the user's chosen display.
+var
+  Path, Line: string;
+  SL: TStringList;
+  i, p: Integer;
+  found: Boolean;
+begin
+  Path := GetEnvironmentVariable('HOME') + '/.pacal.conf';
+  SL := TStringList.Create;
+  try
+    if FileExists(Path) then
+      SL.LoadFromFile(Path);
+    found := False;
+    for i := 0 to SL.Count - 1 do
+    begin
+      Line := Trim(SL[i]);
+      if (Line = '') or (Line[1] = '#') then Continue;
+      p := Pos('=', Line);
+      if (p > 0) and (LowerCase(Trim(Copy(Line, 1, p - 1))) = 'bardisplay') then
+      begin
+        SL[i] := 'bardisplay=' + IntToStr(BarDisplay);
+        found := True;
+        Break;
+      end;
+    end;
+    if not found then
+      SL.Add('bardisplay=' + IntToStr(BarDisplay));
+    SL.SaveToFile(Path);
   finally
     SL.Free;
   end;

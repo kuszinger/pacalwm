@@ -35,7 +35,12 @@ const
 type
   TNavDirection = (ndLeft, ndRight, ndUp, ndDown);
 
-  TMenuAction = (maExec, maSubmenu, maTile, maCascade, maMinimizeAll, maRestoreAll, maTerm, maCloseWin, maNextWin, maSettings, maReloadConfig, maHelpUrl, maAbout, maExit, maFocusWin, maLockScreen, maSep, maNoop);
+  TMonitor = record
+    X, Y, W, H: Integer;
+    Name: string;
+  end;
+
+  TMenuAction = (maExec, maSubmenu, maTile, maCascade, maMinimizeAll, maRestoreAll, maMoveBar, maTerm, maCloseWin, maNextWin, maSettings, maReloadConfig, maHelpUrl, maAbout, maExit, maFocusWin, maLockScreen, maSep, maNoop);
 
   TMenuItem = record
     LabelStr: string;
@@ -122,6 +127,9 @@ var
   DragIdx: Integer = -1;
   DragStartX, DragStartY, DragOrigX, DragOrigY: Integer;
 
+  Monitors: array of TMonitor;
+  BarDisplay: Integer = 0;
+
   MainMenu, SubMenu: TPopupMenu;
   MenuOpen: Boolean = False;
   SubMenuOpen: Boolean = False;
@@ -164,3 +172,10 @@ procedure ShutdownWM; forward;
 procedure ShowAboutDialog; forward;
 procedure CloseAbout; forward;
 procedure SetFullscreen(idx: Integer; enable: Boolean); forward;
+procedure DetectMonitors; forward;
+function GetBarMonIdx: Integer; forward;
+function GetMonitorAt(x, y: Integer): Integer; forward;
+function GetActiveMonitor: Integer; forward;
+procedure PositionTopBar; forward;
+procedure MoveBarToNextDisplay; forward;
+procedure SaveBarDisplayConfig; forward;

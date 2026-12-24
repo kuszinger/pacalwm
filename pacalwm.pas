@@ -71,6 +71,7 @@ begin
   Root := RootWindow(Dpy, ScreenNum);
   ScrW := DisplayWidth(Dpy, ScreenNum);
   ScrH := DisplayHeight(Dpy, ScreenNum);
+  DetectMonitors;
 
   NetSupportedAtom := XInternAtom(Dpy, '_NET_SUPPORTED', False);
   NetWmStateAtom := XInternAtom(Dpy, '_NET_WM_STATE', False);
@@ -233,7 +234,9 @@ begin
     XGrabKey(Dpy, kc, Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   end;
 
-  TopBarWin := XCreateSimpleWindow(Dpy, Root, 0, 0, ScrW, CharH, 0, 0, VGA_GRAY);
+  TopBarWin := XCreateSimpleWindow(Dpy, Root,
+    Monitors[GetBarMonIdx].X, Monitors[GetBarMonIdx].Y,
+    Monitors[GetBarMonIdx].W, CharH, 0, 0, VGA_GRAY);
   XSelectInput(Dpy, TopBarWin, ExposureMask or ButtonPressMask or SubstructureNotifyMask);
 
   // Advertise EWMH WM identity so GTK3/Firefox trusts _NET_SUPPORTED
@@ -379,9 +382,25 @@ begin
               if FocusedIdx = idx then
               begin
                 FocusedIdx := -1;
-                if Length(Frames) > 0 then
-                  FocusFrame(High(Frames))
-                else
+                for i := 0 to High(MRU) do
+                begin
+                  nx := FindByClient(MRU[i]);
+                  if (nx >= 0) and (Frames[nx].Desktop = CurrentDesktop) and (not Frames[nx].Minimized) then
+                  begin
+                    FocusFrame(nx);
+                    Break;
+                  end;
+                end;
+                if FocusedIdx = -1 then
+                begin
+                  for i := High(Frames) downto 0 do
+                    if (Frames[i].Desktop = CurrentDesktop) and (not Frames[i].Minimized) then
+                    begin
+                      FocusFrame(i);
+                      Break;
+                    end;
+                end;
+                if FocusedIdx = -1 then
                   XSetInputFocus(Dpy, Root, RevertToPointerRoot, CurrentTime);
               end
               else if FocusedIdx = Length(Frames) then
@@ -470,9 +489,9 @@ begin
                   RunCapture('pactl set-sink-volume @DEFAULT_SINK@ -5% 2>/dev/null');
                   RedrawTopBar;
                 end
-                else if Ev.xbutton.x < 66 then OpenMainMenu(8, CharH)
-                else if (Ev.xbutton.x >= 66) and (Ev.xbutton.x < 138) then OpenWindowMenu(68, CharH)
-                else if (Ev.xbutton.x >= 138) and (Ev.xbutton.x < 196) then OpenHelpMenu(140, CharH)
+                else if Ev.xbutton.x < 66 then OpenMainMenu(Monitors[GetBarMonIdx].X + 8, Monitors[GetBarMonIdx].Y + CharH)
+                else if (Ev.xbutton.x >= 66) and (Ev.xbutton.x < 138) then OpenWindowMenu(Monitors[GetBarMonIdx].X + 68, Monitors[GetBarMonIdx].Y + CharH)
+                else if (Ev.xbutton.x >= 138) and (Ev.xbutton.x < 196) then OpenHelpMenu(Monitors[GetBarMonIdx].X + 140, Monitors[GetBarMonIdx].Y + CharH)
                 else if (Ev.xbutton.x >= DskX) and (Ev.xbutton.x < DskEnd) then
                   SwitchDesktop(1 + (Ev.xbutton.x - DskX) div 36)
                 else if (Ev.xbutton.x >= NetX) and (Ev.xbutton.x <= NetEnd) then OpenNetMenu;
@@ -705,11 +724,11 @@ begin
             else if (ks = XK_Down) and ((Ev.xkey.state and Mod4Mask) <> 0) then
               NavigateFocus(ndDown)
             else if (ks = XK_p) and ((Ev.xkey.state and Mod4Mask) <> 0) then
-              OpenMainMenu(8, CharH)
+              OpenMainMenu(Monitors[GetBarMonIdx].X + 8, Monitors[GetBarMonIdx].Y + CharH)
             else if (ks = XK_w) and ((Ev.xkey.state and Mod4Mask) <> 0) then
-              OpenWindowMenu(68, CharH)
+              OpenWindowMenu(Monitors[GetBarMonIdx].X + 68, Monitors[GetBarMonIdx].Y + CharH)
             else if (ks = XK_h) and ((Ev.xkey.state and Mod4Mask) <> 0) then
-              OpenHelpMenu(140, CharH)
+              OpenHelpMenu(Monitors[GetBarMonIdx].X + 140, Monitors[GetBarMonIdx].Y + CharH)
             else if (ks = XK_Return) and (((Ev.xkey.state and Mod1Mask) <> 0) or ((Ev.xkey.state and Mod4Mask) <> 0)) then
               SpawnCmd('alacritty')
             else if (ks = XK_F4) and ((Ev.xkey.state and Mod1Mask) <> 0) and (FocusedIdx >= 0) then

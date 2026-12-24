@@ -161,14 +161,18 @@ procedure RedrawTopBar;
 // Inverts the active menu button when open to reflect Turbo Vision menu bar styling.
 var
   volOut, memOut, netStr, batStr, infoStr, volBar: string;
-  pct, steps, i, textW, curTrayX, iconSz, trayTotalW: Integer;
+  pct, steps, i, textW, curTrayX, iconSz, trayTotalW, barW: Integer;
   sl: TStringList;
 begin
+  barW := ScrW;
+  if Length(Monitors) > 0 then
+    barW := Monitors[GetBarMonIdx].W;
+
   XSetForeground(Dpy, MenuGC, VGA_GRAY);
-  XFillRectangle(Dpy, TopBarWin, MenuGC, 0, 0, ScrW, CharH);
+  XFillRectangle(Dpy, TopBarWin, MenuGC, 0, 0, barW, CharH);
 
   XSetForeground(Dpy, MenuGC, VGA_DARK_GRAY);
-  XDrawLine(Dpy, TopBarWin, MenuGC, 0, CharH - 1, ScrW, CharH - 1);
+  XDrawLine(Dpy, TopBarWin, MenuGC, 0, CharH - 1, barW, CharH - 1);
 
   // PACAL menu trigger (Twin style: P in Red, acal in Black)
   if MenuOpen and (ActiveMenuTag = 1) then
@@ -271,7 +275,7 @@ begin
   if Length(TrayIcons) > 0 then
     trayTotalW := Length(TrayIcons) * (iconSz + 4) + 6;
 
-  TrayX := ScrW - trayTotalW;
+  TrayX := barW - trayTotalW;
   curTrayX := TrayX;
   for i := 0 to High(TrayIcons) do
   begin
@@ -281,7 +285,7 @@ begin
   end;
 
   // System stats placed immediately to the left of the systray
-  InfoX := ScrW - trayTotalW - textW - 8;
+  InfoX := barW - trayTotalW - textW - 8;
   if InfoX < 340 then InfoX := 340;
   VolX := InfoX;
   VolEnd := InfoX + 10 * FontW;

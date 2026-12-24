@@ -394,15 +394,16 @@ begin
 
   // Add Window submenu
   cIdx := GetCatIdx('Window');
-  SetLength(CatApps[cIdx], 8);
+  SetLength(CatApps[cIdx], 9);
   CatApps[cIdx][0].LabelStr := 'Tile';          CatApps[cIdx][0].ShortcutStr := 'Win+E';        CatApps[cIdx][0].Action := maTile;
   CatApps[cIdx][1].LabelStr := 'Cascade';       CatApps[cIdx][1].ShortcutStr := 'Win+C';        CatApps[cIdx][1].Action := maCascade;
   CatApps[cIdx][2].LabelStr := '------------';  CatApps[cIdx][2].Action := maSep;
   CatApps[cIdx][3].LabelStr := 'Minimize All';  CatApps[cIdx][3].Action := maMinimizeAll;
   CatApps[cIdx][4].LabelStr := 'Restore All';   CatApps[cIdx][4].Action := maRestoreAll;
-  CatApps[cIdx][5].LabelStr := '------------';  CatApps[cIdx][5].Action := maSep;
-  CatApps[cIdx][6].LabelStr := 'Settings...';   CatApps[cIdx][6].Action := maSettings;
-  CatApps[cIdx][7].LabelStr := 'Reload config'; CatApps[cIdx][7].Action := maReloadConfig;
+  CatApps[cIdx][5].LabelStr := 'Move bar to next display'; CatApps[cIdx][5].Action := maMoveBar;
+  CatApps[cIdx][6].LabelStr := '------------';  CatApps[cIdx][6].Action := maSep;
+  CatApps[cIdx][7].LabelStr := 'Settings...';   CatApps[cIdx][7].Action := maSettings;
+  CatApps[cIdx][8].LabelStr := 'Reload config'; CatApps[cIdx][8].Action := maReloadConfig;
   AssignUniqueHotkeys(CatApps[cIdx]);
 
   // Add Pacal submenu (with Twin/Turbo shortcuts)
@@ -455,7 +456,7 @@ begin
   // Count open windows
   winCount := Length(Frames);
 
-  baseCount := 8;
+  baseCount := 9;
   if winCount > 0 then
     SetLength(MainMenu.Items, baseCount + 1 + winCount)
   else
@@ -466,9 +467,10 @@ begin
   MainMenu.Items[2].LabelStr := '------------';  MainMenu.Items[2].Action := maSep;
   MainMenu.Items[3].LabelStr := 'Minimize All';  MainMenu.Items[3].Action := maMinimizeAll;
   MainMenu.Items[4].LabelStr := 'Restore All';   MainMenu.Items[4].Action := maRestoreAll;
-  MainMenu.Items[5].LabelStr := '------------';  MainMenu.Items[5].Action := maSep;
-  MainMenu.Items[6].LabelStr := 'Settings...';   MainMenu.Items[6].Action := maSettings;
-  MainMenu.Items[7].LabelStr := 'Reload config'; MainMenu.Items[7].Action := maReloadConfig;
+  MainMenu.Items[5].LabelStr := 'Move bar to next display'; MainMenu.Items[5].Action := maMoveBar;
+  MainMenu.Items[6].LabelStr := '------------';  MainMenu.Items[6].Action := maSep;
+  MainMenu.Items[7].LabelStr := 'Settings...';   MainMenu.Items[7].Action := maSettings;
+  MainMenu.Items[8].LabelStr := 'Reload config'; MainMenu.Items[8].Action := maReloadConfig;
 
   if winCount > 0 then
   begin
@@ -750,6 +752,11 @@ begin
       begin
         CloseMenus;
         DoRestoreAll;
+      end;
+    maMoveBar:
+      begin
+        CloseMenus;
+        MoveBarToNextDisplay;
       end;
     maTerm:
       begin
