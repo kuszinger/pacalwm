@@ -336,6 +336,10 @@ begin
                 if ny + fh > M.Y + M.H then ny := M.Y + M.H - fh;
                 if nx < M.X then nx := M.X;
                 if ny < topY then ny := topY;
+                nx := M.X + ((nx - M.X) div CharW) * CharW;
+                ny := topY + ((ny - topY) div CharH) * CharH;
+                if nx < M.X then nx := M.X;
+                if ny < topY then ny := topY;
 
                 Frames[idx].ShadowWin := XCreateSimpleWindow(
                   Dpy, Root, nx + CharW, ny + CharH,
