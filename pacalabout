@@ -34,7 +34,7 @@ fmt_pres() {
 }
 
 TEXT=$(cat <<EOF
-Pacal WM v0.90b
+Pacal WM v0.91b
 Retro X11 Window Manager in Free Pascal
 Inspired by Borland Turbo Pascal 7.0 / Turbo Vision
 
@@ -59,7 +59,7 @@ EOF
 )
 
 if [ "$USE_DIALOG" -eq 1 ]; then
-  dialog --colors --title " About Pacal WM v0.90b " --msgbox "$TEXT" 0 0
+  dialog --colors --title " About Pacal WM v0.91b " --msgbox "$TEXT" 0 0
 else
   printf '%b\n' "$TEXT" | less -R
 fi
