@@ -46,6 +46,9 @@ var
   LastTick: TDateTime;
   cx, cy, idx, nx, ny, nw, nh, dx, dy, i: Integer;
   fw, fh, maxW, maxH, maxX, maxY: Integer;
+  tIdx, halfW, halfH: Integer;
+  tAttr: TXWindowAttributes;
+  splitUsed: Boolean;
   pRoot, pChild: TWindow;
   pRx, pRy, pWx, pWy: cint;
   pMask: cuint;
@@ -105,7 +108,7 @@ begin
   end;
   XSetWindowBackgroundPixmap(Dpy, Root, Stipple);
   XClearWindow(Dpy, Root);
-  XSelectInput(Dpy, Root, SubstructureRedirectMask or SubstructureNotifyMask or ButtonPressMask or KeyPressMask);
+  XSelectInput(Dpy, Root, SubstructureRedirectMask or SubstructureNotifyMask or StructureNotifyMask or ButtonPressMask or KeyPressMask);
 
   FontInfo := nil;
   // Attempt to load standard fixed-width bitmap font matching configured CharH
@@ -166,6 +169,8 @@ begin
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_w), Mod4Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_h), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_h), Mod4Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_v), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_v), Mod4Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_q), Mod4Mask or ShiftMask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_q), Mod4Mask or ShiftMask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Left), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
@@ -316,30 +321,73 @@ begin
                 fw := nw + BORDER_SIDE * 2;
                 fh := nh + TitleH + BORDER_BOTTOM;
 
-                // Random placement keeping LR corner within monitor boundaries
-                maxX := M.X + M.W - fw;
-                maxY := M.Y + M.H - fh;
-                if maxX < M.X + 20 then maxX := M.X + 20;
-                if maxY < topY + 6 then maxY := topY + 6;
-
-                if Frames[idx].Title = 'About Pacal WM' then
+                splitUsed := False;
+                if (PendingSplitMode <> psNone) and (Frames[idx].Title <> 'About Pacal WM') then
                 begin
-                  nx := M.X + (M.W - fw) div 2;
-                  ny := topY + ((M.Y + M.H - topY) - fh) div 2;
-                end
-                else
-                begin
-                  nx := (M.X + 20) + Random(maxX - (M.X + 20) + 1);
-                  ny := (topY + 6) + Random(maxY - (topY + 6) + 1);
+                  tIdx := FindByClient(PendingSplitClient);
+                  if (tIdx >= 0) and (tIdx <> idx) and (not Frames[tIdx].Minimized) and
+                     (Frames[tIdx].Desktop = CurrentDesktop) and
+                     (XGetWindowAttributes(Dpy, Frames[tIdx].FrameWin, @tAttr) <> 0) then
+                  begin
+                    Frames[tIdx].Maximized := False;
+                    if PendingSplitMode = psHoriz then
+                    begin
+                      halfW := tAttr.width div 2;
+                      ResizeFrame(tIdx, halfW, tAttr.height);
+                      nx := tAttr.x + halfW;
+                      ny := tAttr.y;
+                      fw := tAttr.width - halfW;
+                      fh := tAttr.height;
+                    end
+                    else
+                    begin
+                      halfH := tAttr.height div 2;
+                      ResizeFrame(tIdx, tAttr.width, halfH);
+                      nx := tAttr.x;
+                      ny := tAttr.y + halfH;
+                      fw := tAttr.width;
+                      fh := tAttr.height - halfH;
+                    end;
+                    nw := fw - BORDER_SIDE * 2;
+                    nh := fh - TitleH - BORDER_BOTTOM;
+                    if nw < 100 then nw := 100;
+                    if nh < 60 then nh := 60;
+                    splitUsed := True;
+                    LastSplitClient := Frames[idx].Client;
+                    LastSplitTime := Now;
+                  end;
+                  PendingSplitMode := psNone;
+                  PendingSplitClient := 0;
+                  RedrawTopBar;
                 end;
-                if nx + fw > M.X + M.W then nx := M.X + M.W - fw;
-                if ny + fh > M.Y + M.H then ny := M.Y + M.H - fh;
-                if nx < M.X then nx := M.X;
-                if ny < topY then ny := topY;
-                nx := M.X + ((nx - M.X) div CharW) * CharW;
-                ny := topY + ((ny - topY) div CharH) * CharH;
-                if nx < M.X then nx := M.X;
-                if ny < topY then ny := topY;
+
+                if not splitUsed then
+                begin
+                  // Random placement keeping LR corner within monitor boundaries
+                  maxX := M.X + M.W - fw;
+                  maxY := M.Y + M.H - fh;
+                  if maxX < M.X + 20 then maxX := M.X + 20;
+                  if maxY < topY + 6 then maxY := topY + 6;
+
+                  if Frames[idx].Title = 'About Pacal WM' then
+                  begin
+                    nx := M.X + (M.W - fw) div 2;
+                    ny := topY + ((M.Y + M.H - topY) - fh) div 2;
+                  end
+                  else
+                  begin
+                    nx := (M.X + 20) + Random(maxX - (M.X + 20) + 1);
+                    ny := (topY + 6) + Random(maxY - (topY + 6) + 1);
+                  end;
+                  if nx + fw > M.X + M.W then nx := M.X + M.W - fw;
+                  if ny + fh > M.Y + M.H then ny := M.Y + M.H - fh;
+                  if nx < M.X then nx := M.X;
+                  if ny < topY then ny := topY;
+                  nx := M.X + ((nx - M.X) div CharW) * CharW;
+                  ny := topY + ((ny - topY) div CharH) * CharH;
+                  if nx < M.X then nx := M.X;
+                  if ny < topY then ny := topY;
+                end;
 
                 Frames[idx].ShadowWin := XCreateSimpleWindow(
                   Dpy, Root, nx + CharW, ny + CharH,
@@ -374,11 +422,26 @@ begin
           begin
             idx := FindByClient(Ev.xconfigurerequest.window);
             if idx >= 0 then
-              ResizeFrame(idx, Ev.xconfigurerequest.width + BORDER_SIDE * 2,
-                Ev.xconfigurerequest.height + TitleH + BORDER_BOTTOM)
+            begin
+              if (Ev.xconfigurerequest.window = LastSplitClient) and
+                 ((Now - LastSplitTime) * 86400 < 1.0) then
+                SendConfigureNotify(idx)
+              else
+                ResizeFrame(idx, Ev.xconfigurerequest.width + BORDER_SIDE * 2,
+                  Ev.xconfigurerequest.height + TitleH + BORDER_BOTTOM);
+            end
             else
               XResizeWindow(Dpy, Ev.xconfigurerequest.window,
                 Ev.xconfigurerequest.width, Ev.xconfigurerequest.height);
+          end;
+        ConfigureNotify:
+          begin
+            if Ev.xconfigure.window = Root then
+            begin
+              ScrW := Ev.xconfigure.width;
+              ScrH := Ev.xconfigure.height;
+              HandleDisplayChange;
+            end;
           end;
         UnmapNotify, DestroyNotify:
           begin
@@ -386,6 +449,12 @@ begin
             begin
               UndockTrayIcon(Ev.xunmap.window);
               idx := FindByClient(Ev.xunmap.window);
+              if (PendingSplitMode <> psNone) and (Ev.xunmap.window = PendingSplitClient) then
+              begin
+                PendingSplitMode := psNone;
+                PendingSplitClient := 0;
+                RedrawTopBar;
+              end;
             end
             else
             begin
@@ -758,7 +827,39 @@ begin
             else if (ks = XK_w) and ((Ev.xkey.state and Mod4Mask) <> 0) then
               OpenWindowMenu(Monitors[GetBarMonIdx].X + 68, Monitors[GetBarMonIdx].Y + CharH)
             else if (ks = XK_h) and ((Ev.xkey.state and Mod4Mask) <> 0) then
-              OpenHelpMenu(Monitors[GetBarMonIdx].X + 140, Monitors[GetBarMonIdx].Y + CharH)
+            begin
+              if (FocusedIdx >= 0) and (not Frames[FocusedIdx].Minimized) then
+              begin
+                if (PendingSplitMode = psHoriz) and (PendingSplitClient = Frames[FocusedIdx].Client) then
+                begin
+                  PendingSplitMode := psNone;
+                  PendingSplitClient := 0;
+                end
+                else
+                begin
+                  PendingSplitMode := psHoriz;
+                  PendingSplitClient := Frames[FocusedIdx].Client;
+                end;
+                RedrawTopBar;
+              end;
+            end
+            else if (ks = XK_v) and ((Ev.xkey.state and Mod4Mask) <> 0) then
+            begin
+              if (FocusedIdx >= 0) and (not Frames[FocusedIdx].Minimized) then
+              begin
+                if (PendingSplitMode = psVert) and (PendingSplitClient = Frames[FocusedIdx].Client) then
+                begin
+                  PendingSplitMode := psNone;
+                  PendingSplitClient := 0;
+                end
+                else
+                begin
+                  PendingSplitMode := psVert;
+                  PendingSplitClient := Frames[FocusedIdx].Client;
+                end;
+                RedrawTopBar;
+              end;
+            end
             else if (ks = XK_Return) and (((Ev.xkey.state and Mod1Mask) <> 0) or ((Ev.xkey.state and Mod4Mask) <> 0)) then
               SpawnCmd('alacritty 2>/dev/null || uxterm 2>/dev/null || xterm')
             else if (ks = XK_F4) and ((Ev.xkey.state and Mod1Mask) <> 0) and (FocusedIdx >= 0) then

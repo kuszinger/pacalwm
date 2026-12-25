@@ -308,6 +308,7 @@ begin
   PositionTopBar;
 end;
 
+
 procedure CycleFocus;
 // Cycles window focus forward (Alt+Tab) across non-minimized windows on the current desktop only.
 var
@@ -1120,4 +1121,127 @@ begin
   end;
   DetectMonitors;
   PositionTopBar;
+  RescueOffscreenWindows;
+end;
+
+function IsPointOnAnyMonitor(px, py: Integer): Boolean;
+var
+  m: Integer;
+begin
+  Result := False;
+  for m := 0 to High(Monitors) do
+    if (px >= Monitors[m].X) and (px < Monitors[m].X + Monitors[m].W) and
+       (py >= Monitors[m].Y) and (py < Monitors[m].Y + Monitors[m].H) then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
+procedure RescueOffscreenWindows;
+var
+  i, topY, availH, nx, ny, nw, nh: Integer;
+  M: TMonitor;
+  attr: TXWindowAttributes;
+  rescued: Boolean;
+  wins: array[0..2] of TWindow;
+begin
+  if Length(Monitors) = 0 then Exit;
+  M := Monitors[0];
+  if GetBarMonIdx = 0 then topY := M.Y + CharH else topY := M.Y;
+  availH := (M.Y + M.H) - topY;
+  rescued := False;
+
+  for i := 0 to High(Frames) do
+  begin
+    // Update saved restore coordinates if offscreen (e.g., hidden/minimized/maximized)
+    if (Frames[i].SavedW > 0) and
+       (not IsPointOnAnyMonitor(Frames[i].SavedX + Frames[i].SavedW div 2, Frames[i].SavedY + 10)) then
+    begin
+      if Frames[i].SavedW > M.W then Frames[i].SavedW := M.W;
+      if Frames[i].SavedH > availH then Frames[i].SavedH := availH;
+      Frames[i].SavedX := M.X + ((Frames[i].SavedX mod M.W + M.W) mod M.W);
+      if Frames[i].SavedX + Frames[i].SavedW > M.X + M.W then Frames[i].SavedX := M.X + M.W - Frames[i].SavedW;
+      if Frames[i].SavedX < M.X then Frames[i].SavedX := M.X;
+      if Frames[i].SavedY + Frames[i].SavedH > M.Y + M.H then Frames[i].SavedY := M.Y + M.H - Frames[i].SavedH;
+      if Frames[i].SavedY < topY then Frames[i].SavedY := topY;
+      Frames[i].SavedX := M.X + ((Frames[i].SavedX - M.X) div CharW) * CharW;
+      Frames[i].SavedY := topY + ((Frames[i].SavedY - topY) div CharH) * CharH;
+    end;
+
+    if Frames[i].RestoreSaved and
+       (not IsPointOnAnyMonitor(Frames[i].TileSavedX + Frames[i].TileSavedW div 2, Frames[i].TileSavedY + 10)) then
+    begin
+      if Frames[i].TileSavedW > M.W then Frames[i].TileSavedW := M.W;
+      if Frames[i].TileSavedH > availH then Frames[i].TileSavedH := availH;
+      Frames[i].TileSavedX := M.X + ((Frames[i].TileSavedX mod M.W + M.W) mod M.W);
+      if Frames[i].TileSavedX + Frames[i].TileSavedW > M.X + M.W then Frames[i].TileSavedX := M.X + M.W - Frames[i].TileSavedW;
+      if Frames[i].TileSavedX < M.X then Frames[i].TileSavedX := M.X;
+      if Frames[i].TileSavedY + Frames[i].TileSavedH > M.Y + M.H then Frames[i].TileSavedY := M.Y + M.H - Frames[i].TileSavedH;
+      if Frames[i].TileSavedY < topY then Frames[i].TileSavedY := topY;
+      Frames[i].TileSavedX := M.X + ((Frames[i].TileSavedX - M.X) div CharW) * CharW;
+      Frames[i].TileSavedY := topY + ((Frames[i].TileSavedY - topY) div CharH) * CharH;
+    end;
+
+    // Move frame back to home monitor if currently offscreen (without unhiding or stealing focus)
+    if XGetWindowAttributes(Dpy, Frames[i].FrameWin, @attr) <> 0 then
+    begin
+      if not IsPointOnAnyMonitor(attr.x + attr.width div 2, attr.y + 10) then
+      begin
+        nw := attr.width;
+        nh := attr.height;
+        if nw > M.W then nw := M.W;
+        if nh > availH then nh := availH;
+
+        nx := M.X + ((attr.x mod M.W + M.W) mod M.W);
+        ny := attr.y;
+        if nx + nw > M.X + M.W then nx := M.X + M.W - nw;
+        if ny + nh > M.Y + M.H then ny := M.Y + M.H - nh;
+        if nx < M.X then nx := M.X;
+        if ny < topY then ny := topY;
+        nx := M.X + ((nx - M.X) div CharW) * CharW;
+        ny := topY + ((ny - topY) div CharH) * CharH;
+        if nx < M.X then nx := M.X;
+        if ny < topY then ny := topY;
+
+        XMoveWindow(Dpy, Frames[i].FrameWin, nx, ny);
+        XMoveWindow(Dpy, Frames[i].ShadowWin, nx + CharW, ny + CharH);
+        if (nw <> attr.width) or (nh <> attr.height) then
+          ResizeFrame(i, nw, nh)
+        else
+          SendConfigureNotify(i);
+
+        if (not Frames[i].Minimized) and (Frames[i].Desktop = CurrentDesktop) and (i <> FocusedIdx) then
+        begin
+          XLowerWindow(Dpy, Frames[i].FrameWin);
+          XLowerWindow(Dpy, Frames[i].ShadowWin);
+        end;
+        rescued := True;
+      end;
+    end;
+  end;
+
+  if rescued and (FocusedIdx >= 0) and (FocusedIdx <= High(Frames)) and
+     (not Frames[FocusedIdx].Minimized) and (Frames[FocusedIdx].Desktop = CurrentDesktop) then
+  begin
+    if Frames[FocusedIdx].Fullscreen then
+      XRaiseWindow(Dpy, Frames[FocusedIdx].FrameWin)
+    else
+    begin
+      XRaiseWindow(Dpy, TopBarWin);
+      wins[0] := TopBarWin;
+      wins[1] := Frames[FocusedIdx].FrameWin;
+      wins[2] := Frames[FocusedIdx].ShadowWin;
+      XRestackWindows(Dpy, @wins[0], 3);
+    end;
+  end;
+end;
+
+procedure HandleDisplayChange;
+begin
+  DetectMonitors;
+  PositionTopBar;
+  RescueOffscreenWindows;
+  ApplyDesktopBackground;
+  XFlush(Dpy);
 end;

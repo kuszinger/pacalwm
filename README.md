@@ -32,6 +32,7 @@ The name is a beloved double entendre:
 - **Window Arrangers & Retro Tiles:**
   - **Cascade (`Win+C`):** Cascades floating windows on the active display (press again to restore).
   - **Tile (`Win+E`):** Tiles up to the 4 most recently used windows on the active display (1: maximize, 2: 50/50 split, 3: 2+1, 4: 2×2 grid; press again to restore).
+  - **Splits (`Win+H` / `Win+V`):** Toggles a horizontal or vertical split on the focused window for the next opened window — combine with `Win+E` tiling to mimic classic tiling WM layouts.
   - **Desktop Tiles:** Minimized windows become bottom-edge tiles in filtered high-contrast VGA tones.
 - **Application Launcher & Text Rendering:**
   - Dynamic XDG `.desktop` scanner (`Terminal=true` apps automatically open in `alacritty`, falling back to `uxterm` / `xterm`), with clean Latin-1 / Eastern European diacritic mapping for Pacal WM's own UI bitmap fonts.
@@ -57,11 +58,13 @@ The name is a beloved double entendre:
 | `Win + 1..9` / `Win + Shift + 1..9` | Switch to workspace 1..9 / move window to workspace 1..9 |
 | `Win + D` | Open Applications launcher (`pacal` menu or `rofi`, configurable) |
 | `Win + C` / `Win + E` | **Cascade** / **Tile** windows on active display (press again to restore) |
+| `Win + H` / `Win + V` | Toggle **Horizontal** / **Vertical** split on focused window for next opened window |
+| `Win + H` / `Win + V` | Split focused window horizontally / vertically on next window launch |
 | `Win + Arrows` / `Win + Shift + Arrows` | Move focus directionally / swap window with neighbor |
 | `Win + L` | Lock screen (`i3lock` / desktop locker) |
 | `Print` / `Shift + Print` / `Win + Shift + S` | Fullscreen clip / area clip / area screenshot to file *putting full file path to clipboard* |
 | `Ctrl + Alt + Left/Right` | Switch to previous / next virtual desktop |
-| `Win + P` / `Win + W` / `Win + H` | Open **Pacal** / **Window** / **Help** menu |
+| `Win + P` / `Win + W` | Open **Pacal** / **Window** menu |
 | `Arrows` / `Enter` / `Escape` | Navigate menus & submenus (`Left`/`Right` also switches top menus) |
 | `Ctrl + Alt + Backspace` | Exit Pacal WM |
 

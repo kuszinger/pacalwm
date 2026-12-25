@@ -210,22 +210,18 @@ begin
     DrawTextStr(TopBarWin, MenuGC, 74 + FontW, TextBaseY, 'indow');
   end;
 
-  // HELP menu trigger (H in Red, elp in Black)
+  // HELP menu trigger (no global hotkey)
   if MenuOpen and (ActiveMenuTag = 3) then
   begin
     XSetForeground(Dpy, MenuGC, VGA_BLUE);
     XFillRectangle(Dpy, TopBarWin, MenuGC, 140, 2, 50, CharH - 4);
-    XSetForeground(Dpy, MenuGC, VGA_YELLOW);
-    DrawTextStr(TopBarWin, MenuGC, 146, TextBaseY, 'H');
     XSetForeground(Dpy, MenuGC, VGA_WHITE);
-    DrawTextStr(TopBarWin, MenuGC, 146 + FontW, TextBaseY, 'elp');
+    DrawTextStr(TopBarWin, MenuGC, 146, TextBaseY, 'Help');
   end
   else
   begin
-    XSetForeground(Dpy, MenuGC, VGA_RED);
-    DrawTextStr(TopBarWin, MenuGC, 146, TextBaseY, 'H');
     XSetForeground(Dpy, MenuGC, VGA_BLACK);
-    DrawTextStr(TopBarWin, MenuGC, 146 + FontW, TextBaseY, 'elp');
+    DrawTextStr(TopBarWin, MenuGC, 146, TextBaseY, 'Help');
   end;
 
   // Volume
@@ -310,6 +306,18 @@ begin
     end;
   end;
   DskEnd := DskX + NumDesktops * 36;
+
+  // Inverted [H] / [V] badge when a split is armed
+  if PendingSplitMode <> psNone then
+  begin
+    XSetForeground(Dpy, MenuGC, VGA_BLACK);
+    XFillRectangle(Dpy, TopBarWin, MenuGC, DskEnd + 8, 2, 3 * FontW + 4, CharH - 4);
+    XSetForeground(Dpy, MenuGC, VGA_YELLOW);
+    if PendingSplitMode = psHoriz then
+      DrawTextStr(TopBarWin, MenuGC, DskEnd + 10, TextBaseY, '[H]')
+    else
+      DrawTextStr(TopBarWin, MenuGC, DskEnd + 10, TextBaseY, '[V]');
+  end;
 
   XSetForeground(Dpy, MenuGC, VGA_BLACK);
   DrawTextStr(TopBarWin, MenuGC, InfoX, TextBaseY, infoStr);
@@ -530,9 +538,13 @@ begin
           begin
             if run <> '' then
             begin
+              XSetForeground(Dpy, MainGC, bg);
+              XFillRectangle(Dpy, BgArtPixmap, MainGC,
+                Monitors[mIdx].X + runStartCol * CharW,
+                Monitors[mIdx].Y + row * CharH,
+                Length(run) * CharW, CharH - 1);
               XSetForeground(Dpy, MainGC, fg);
-              XSetBackground(Dpy, MainGC, bg);
-              XDrawImageString(Dpy, BgArtPixmap, MainGC,
+              XDrawString(Dpy, BgArtPixmap, MainGC,
                 Monitors[mIdx].X + runStartCol * CharW,
                 Monitors[mIdx].Y + row * CharH + FontAscent,
                 PChar(run), Length(run));
@@ -617,9 +629,13 @@ begin
         end;
         if run <> '' then
         begin
+          XSetForeground(Dpy, MainGC, bg);
+          XFillRectangle(Dpy, BgArtPixmap, MainGC,
+            Monitors[mIdx].X + runStartCol * CharW,
+            Monitors[mIdx].Y + row * CharH,
+            Length(run) * CharW, CharH - 1);
           XSetForeground(Dpy, MainGC, fg);
-          XSetBackground(Dpy, MainGC, bg);
-          XDrawImageString(Dpy, BgArtPixmap, MainGC,
+          XDrawString(Dpy, BgArtPixmap, MainGC,
             Monitors[mIdx].X + runStartCol * CharW,
             Monitors[mIdx].Y + row * CharH + FontAscent,
             PChar(run), Length(run));

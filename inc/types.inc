@@ -33,6 +33,7 @@ const
   );
 
 type
+  TPendingSplit = (psNone, psHoriz, psVert);
   TNavDirection = (ndLeft, ndRight, ndUp, ndDown);
 
   TMonitor = record
@@ -119,6 +120,10 @@ var
 
   Frames: array of TFrame;
   FocusedIdx: Integer = -1;
+  PendingSplitMode: TPendingSplit = psNone;
+  PendingSplitClient: TWindow = 0;
+  LastSplitClient: TWindow = 0;
+  LastSplitTime: TDateTime = 0;
   LastMinAll: array of TWindow;
   DesktopLastFocused: array[1..8] of TWindow;
 
@@ -182,3 +187,5 @@ procedure PositionTopBar; forward;
 procedure MoveBarToNextDisplay; forward;
 procedure SaveBarDisplayConfig; forward;
 procedure ApplyDesktopBackground; forward;
+procedure RescueOffscreenWindows; forward;
+procedure HandleDisplayChange; forward;
