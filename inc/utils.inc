@@ -194,7 +194,7 @@ var
   nItems, bytesAfter: culong;
   prop: PByte;
   atomVal: PAtom;
-  netWmType, netTypeCombo, netTypeDMenu, netTypePMenu, netTypeTooltip, netTypeNotif: TAtom;
+  netWmType, netTypeCombo, netTypeDMenu, netTypePMenu, netTypeTooltip, netTypeNotif, netTypeSplash: TAtom;
   i: culong;
 begin
   Result := False;
@@ -204,6 +204,7 @@ begin
   netTypePMenu := XInternAtom(Dpy, '_NET_WM_WINDOW_TYPE_POPUP_MENU', False);
   netTypeTooltip := XInternAtom(Dpy, '_NET_WM_WINDOW_TYPE_TOOLTIP', False);
   netTypeNotif := XInternAtom(Dpy, '_NET_WM_WINDOW_TYPE_NOTIFICATION', False);
+  netTypeSplash := XInternAtom(Dpy, '_NET_WM_WINDOW_TYPE_SPLASH', False);
 
   prop := nil;
   if XGetWindowProperty(Dpy, w, netWmType, 0, 8, False, 4 {XA_ATOM},
@@ -216,7 +217,7 @@ begin
       begin
         if (atomVal^ = netTypeCombo) or (atomVal^ = netTypeDMenu) or
            (atomVal^ = netTypePMenu) or (atomVal^ = netTypeTooltip) or
-           (atomVal^ = netTypeNotif) then
+           (atomVal^ = netTypeNotif) or (atomVal^ = netTypeSplash) then
         begin
           Result := True;
           Break;
@@ -225,6 +226,46 @@ begin
       end;
       XFree(prop);
     end;
+  end;
+end;
+
+function IsDialogOrUtility(w: TWindow): Boolean;
+var
+  transFor: TWindow;
+  actualType: TAtom;
+  actualFormat: cint;
+  nItems, bytesAfter: culong;
+  prop: PByte;
+  atomVal: PAtom;
+  netWmType, netTypeDialog, netTypeUtility: TAtom;
+  i: culong;
+begin
+  Result := False;
+  transFor := 0;
+  if (XGetTransientForHint(Dpy, w, @transFor) <> 0) and (transFor <> 0) then
+    Exit(True);
+
+  netWmType := XInternAtom(Dpy, '_NET_WM_WINDOW_TYPE', False);
+  netTypeDialog := XInternAtom(Dpy, '_NET_WM_WINDOW_TYPE_DIALOG', False);
+  netTypeUtility := XInternAtom(Dpy, '_NET_WM_WINDOW_TYPE_UTILITY', False);
+  prop := nil;
+  if XGetWindowProperty(Dpy, w, netWmType, 0, 8, False, 4 {XA_ATOM},
+    @actualType, @actualFormat, @nItems, @bytesAfter, @prop) = 0 then
+  begin
+    if (prop <> nil) and (nItems > 0) then
+    begin
+      atomVal := PAtom(prop);
+      for i := 0 to nItems - 1 do
+      begin
+        if (atomVal^ = netTypeDialog) or (atomVal^ = netTypeUtility) then
+        begin
+          Result := True;
+          Break;
+        end;
+        Inc(atomVal);
+      end;
+    end;
+    if prop <> nil then XFree(prop);
   end;
 end;
 

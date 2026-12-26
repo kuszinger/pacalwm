@@ -55,8 +55,9 @@ var
   mIdx, topY: Integer;
   sizeHints: TXSizeHints;
   hintsSupplied: clong;
-  hasSizeHint, isTiny: Boolean;
-  minFW, minFH, minNW, minNH, availH: Integer;
+  hasSizeHint, isTiny, hasSibling: Boolean;
+  minFW, minFH, minNW, minNH, availH, k: Integer;
+  winPid: LongInt;
   ReloadRequested: Boolean = False;
   M: TMonitor;
   attr: TXWindowAttributes;
@@ -328,14 +329,25 @@ begin
                 end;
                 if mIdx = GetBarMonIdx then topY := M.Y + CharH else topY := M.Y;
 
-                // Enforce minimum opening size for unhinted or extremely small windows
+                // Enforce minimum opening size only for first/main unhinted or tiny app windows
                 // (at least 3/5 of monitor width and 3/4 of available height, char-aligned)
                 nw := attr.width;
                 nh := attr.height;
                 hasSizeHint := (XGetWMNormalHints(Dpy, Ev.xmaprequest.window, @sizeHints, @hintsSupplied) <> 0) and
                                ((sizeHints.flags and (PSize or USSize)) <> 0);
                 isTiny := (nw < CharW * 20) or (nh < CharH * 10);
-                if ((not hasSizeHint) or isTiny) and (Frames[idx].Title <> 'About Pacal WM') then
+                hasSibling := False;
+                winPid := GetWindowPID(Ev.xmaprequest.window);
+                if winPid > 0 then
+                  for k := 0 to idx - 1 do
+                    if GetWindowPID(Frames[k].Client) = winPid then
+                    begin
+                      hasSibling := True;
+                      Break;
+                    end;
+                if ((not hasSizeHint) or isTiny) and (not hasSibling) and
+                   (not IsDialogOrUtility(Ev.xmaprequest.window)) and
+                   (Frames[idx].Title <> 'About Pacal WM') then
                 begin
                   availH := (M.Y + M.H) - topY;
                   minFW := ((M.W * 3 div 5) div CharW) * CharW;
