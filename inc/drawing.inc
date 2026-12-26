@@ -386,6 +386,16 @@ begin
   Result := VGA_GRAY;
 end;
 
+procedure RunSyncCmd(const cmd: string);
+begin
+  fpSignal(SIGCHLD, SignalHandler(SIG_DFL));
+  try
+    fpSystem(cmd);
+  finally
+    fpSignal(SIGCHLD, SignalHandler(SIG_IGN));
+  end;
+end;
+
 procedure ApplyDesktopBackground;
 var
   cx, cy, mIdx, cols, rows, row, i, p, len: Integer;
@@ -419,7 +429,7 @@ begin
   cacheDir := GetEnvironmentVariable('HOME') + '/.config/pacalwm';
   if (BgArtPath = '') or (not FileExists(BgArtPath)) then
   begin
-    fpSystem('rm -f "' + cacheDir + '/bg_"*.ans "' + cacheDir + '/bg_meta.txt" 2>/dev/null');
+    RunSyncCmd('rm -f "' + cacheDir + '/bg_"*.ans "' + cacheDir + '/bg_meta.txt" 2>/dev/null');
     if BgArtPixmap <> 0 then
     begin
       XFreePixmap(Dpy, BgArtPixmap);
@@ -447,7 +457,7 @@ begin
 
   if oldMeta <> metaStr then
   begin
-    fpSystem('rm -f "' + cacheDir + '/bg_"*.ans 2>/dev/null');
+    RunSyncCmd('rm -f "' + cacheDir + '/bg_"*.ans 2>/dev/null');
     SL := TStringList.Create;
     try
       SL.Add(metaStr);
@@ -489,7 +499,7 @@ begin
                  '[ -n "$TMP" ] && rm -f "$TMP"; ' +
                'elif command -v jp2a >/dev/null 2>&1; then jp2a --colors --width=' + IntToStr(cols) + ' --height=' + IntToStr(rows) + ' "' + BgArtPath + '" > "' + outFile + '" 2>/dev/null; fi';
       end;
-      fpSystem(cmd);
+      RunSyncCmd(cmd);
     end;
   end;
 

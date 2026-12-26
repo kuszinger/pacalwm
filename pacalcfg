@@ -1,0 +1,297 @@
+#!/usr/bin/env bash
+# Pacal WM Settings Configurator (dialog -> whiptail -> zenity -> kdialog)
+set -u
+
+CONF_FILE="${HOME}/.pacal.conf"
+UI_BACKEND="${PACALCFG_UI:-}"
+
+for arg in "$@"; do
+  case "$arg" in
+    --dialog)   UI_BACKEND="dialog" ;;
+    --whiptail) UI_BACKEND="whiptail" ;;
+    --zenity)   UI_BACKEND="zenity" ;;
+    --kdialog)  UI_BACKEND="kdialog" ;;
+  esac
+done
+
+if [[ -z "$UI_BACKEND" ]]; then
+  if command -v dialog >/dev/null 2>&1; then
+    UI_BACKEND="dialog"
+  elif command -v whiptail >/dev/null 2>&1; then
+    UI_BACKEND="whiptail"
+  elif command -v zenity >/dev/null 2>&1 && [[ -n "${DISPLAY:-}" ]]; then
+    UI_BACKEND="zenity"
+  elif command -v kdialog >/dev/null 2>&1 && [[ -n "${DISPLAY:-}" ]]; then
+    UI_BACKEND="kdialog"
+  else
+    echo "Error: Neither dialog, whiptail, zenity, nor kdialog is available." >&2
+    exit 1
+  fi
+fi
+
+# Re-exec inside a terminal for text-mode backends when launched without a TTY
+if [[ "$UI_BACKEND" == "dialog" || "$UI_BACKEND" == "whiptail" ]] && [[ ! -t 0 ]]; then
+  if command -v alacritty >/dev/null 2>&1; then
+    exec alacritty --title "PacalWM Settings" -o window.dimensions.columns=80 -o window.dimensions.lines=26 -e "$0" "--${UI_BACKEND}"
+  elif command -v uxterm >/dev/null 2>&1; then
+    exec uxterm -geometry 80x26 -title "PacalWM Settings" -e "$0" "--${UI_BACKEND}"
+  elif command -v xterm >/dev/null 2>&1; then
+    exec xterm -geometry 80x26 -title "PacalWM Settings" -e "$0" "--${UI_BACKEND}"
+  fi
+fi
+
+# Setup Borland #000088 theme when using dialog or whiptail
+TMPRC=""
+if [[ "$UI_BACKEND" == "dialog" ]]; then
+  TMPRC=$(mktemp)
+  trap 'printf "\033]104\007"; rm -f "$TMPRC"' EXIT INT TERM
+  cat > "$TMPRC" <<'RCEOF'
+use_shadow = ON
+use_colors = ON
+screen_color = (CYAN,CYAN,OFF)
+shadow_color = (BLACK,BLACK,ON)
+dialog_color = (WHITE,BLUE,OFF)
+title_color = (YELLOW,BLUE,ON)
+border_color = (WHITE,BLUE,ON)
+border2_color = (WHITE,BLUE,ON)
+button_active_color = (WHITE,GREEN,ON)
+button_inactive_color = (WHITE,BLUE,OFF)
+button_key_active_color = (YELLOW,GREEN,ON)
+button_key_inactive_color = (YELLOW,BLUE,ON)
+button_label_active_color = (WHITE,GREEN,ON)
+button_label_inactive_color = (WHITE,BLUE,ON)
+menubox_color = (WHITE,BLUE,OFF)
+menubox_border_color = (WHITE,BLUE,ON)
+menubox_border2_color = (WHITE,BLUE,ON)
+item_color = (WHITE,BLUE,OFF)
+item_selected_color = (BLACK,GREEN,OFF)
+tag_color = (YELLOW,BLUE,ON)
+tag_selected_color = (YELLOW,GREEN,ON)
+tag_key_color = (YELLOW,BLUE,ON)
+tag_key_selected_color = (YELLOW,GREEN,ON)
+RCEOF
+  printf '\033]4;4;#000088\007\033]4;3;#ffff55\007\033]4;11;#ffff55\007\033]4;2;#00aa00\007\033]4;6;#008888\007\033]4;7;#ffffff\007'
+elif [[ "$UI_BACKEND" == "whiptail" ]]; then
+  trap 'printf "\033]104\007"' EXIT INT TERM
+  export NEWT_COLORS='root=cyan,cyan:window=white,blue:border=white,blue:title=yellow,blue:textbox=white,blue:listbox=white,blue:actlistbox=black,green:button=white,green:actbutton=yellow,green:entry=white,blue'
+  printf '\033]4;4;#000088\007\033]4;3;#ffff55\007\033]4;11;#ffff55\007\033]4;2;#00aa00\007\033]4;6;#008888\007\033]4;7;#ffffff\007'
+fi
+
+# Default values
+charsize="10x22"
+bgcolor="grey"
+wframecolor="blue"
+buttoncolor="yellow"
+framecolor="white"
+tilecolor="random"
+desktops="4"
+windlaunch="pacal"
+bgmode="vga"
+bgart="none"
+
+EXTRA_LINES=()
+
+load_config() {
+  EXTRA_LINES=()
+  [[ -f "$CONF_FILE" ]] || return 0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
+    if [[ "$line" == *"="* ]]; then
+      key="${line%%=*}"
+      val="${line#*=}"
+      key="${key//[[:space:]]/}"
+      val="${val#"${val%%[![:space:]]*}"}"
+      val="${val%"${val##*[![:space:]]}"}"
+      case "$key" in
+        charsize)    charsize="$val" ;;
+        bgcolor)     bgcolor="$val" ;;
+        wframecolor) wframecolor="$val" ;;
+        buttoncolor) buttoncolor="$val" ;;
+        framecolor)  framecolor="$val" ;;
+        tilecolor)   tilecolor="$val" ;;
+        desktops)    desktops="$val" ;;
+        windlaunch)  windlaunch="$val" ;;
+        bgmode)      bgmode="$val" ;;
+        bgart)       bgart="$val" ;;
+        *)           EXTRA_LINES+=("${key}=${val}") ;;
+      esac
+    fi
+  done < "$CONF_FILE"
+}
+
+save_config() {
+  {
+    echo "# PacalWM configuration file (~/.pacal.conf)"
+    echo "charsize=${charsize}"
+    echo "bgcolor=${bgcolor}"
+    echo "wframecolor=${wframecolor}"
+    echo "buttoncolor=${buttoncolor}"
+    echo "framecolor=${framecolor}"
+    echo "tilecolor=${tilecolor}"
+    echo "desktops=${desktops}"
+    echo "windlaunch=${windlaunch}"
+    echo "bgmode=${bgmode}"
+    echo "bgart=${bgart}"
+    if (( ${#EXTRA_LINES[@]} > 0 )); then
+      for extra in "${EXTRA_LINES[@]}"; do
+        echo "$extra"
+      done
+    fi
+  } > "$CONF_FILE"
+  pkill -USR1 -x pacalwm 2>/dev/null || true
+}
+
+reset_defaults() {
+  charsize="10x22"
+  bgcolor="grey"
+  wframecolor="blue"
+  buttoncolor="yellow"
+  framecolor="white"
+  tilecolor="random"
+  desktops="4"
+  windlaunch="pacal"
+  bgmode="vga"
+  bgart="none"
+}
+
+ui_menu() {
+  local title="$1"
+  local prompt="$2"
+  shift 2
+  case "$UI_BACKEND" in
+    zenity)
+      zenity --list --title="$title" --text="$prompt" \
+        --width=640 --height=520 \
+        --column="Setting" --column="Value" "$@" 2>/dev/null
+      ;;
+    dialog)
+      DIALOGRC="$TMPRC" dialog --stdout --title " $title " \
+        --menu "$prompt" 22 72 14 "$@"
+      ;;
+    whiptail)
+      whiptail --title " $title " --menu "$prompt" 22 72 14 "$@" 3>&1 1>&2 2>&3
+      ;;
+    kdialog)
+      kdialog --title "$title" --menu "$prompt" "$@" 2>/dev/null
+      ;;
+  esac
+}
+
+ui_info() {
+  local title="$1"
+  local msg="$2"
+  case "$UI_BACKEND" in
+    zenity)  zenity --info --title="$title" --text="$msg" --width=360 2>/dev/null ;;
+    dialog)   DIALOGRC="$TMPRC" dialog --title " $title " --msgbox "$msg" 7 48 ;;
+    whiptail) whiptail --title " $title " --msgbox "$msg" 8 48 ;;
+    kdialog) kdialog --title "$title" --msgbox "$msg" 2>/dev/null ;;
+  esac
+}
+
+pick_from_list() {
+  local title="$1"
+  local prompt="$2"
+  local current="$3"
+  shift 3
+  local args=()
+  local item marker
+  for item in "$@"; do
+    if [[ "$item" == "$current" ]]; then
+      marker="* (current)"
+    else
+      marker=""
+    fi
+    args+=("$item" "$marker")
+  done
+  ui_menu "$title" "$prompt" "${args[@]}"
+}
+
+pick_bgart() {
+  local choice file_path
+  choice=$(ui_menu "BG Art Image (bgart)" "Current: ${bgart}" \
+    "FILE" "Choose PNG/JPG image file..." \
+    "NONE" "Disable background art (none)") || return 0
+  case "$choice" in
+    NONE)
+      bgart="none"
+      ;;
+    FILE)
+      local start_dir="${HOME}"
+      [[ "$bgart" != "none" && -e "$bgart" ]] && start_dir="$bgart"
+      case "$UI_BACKEND" in
+        zenity)
+          file_path=$(zenity --file-selection --title="Select Background Image" \
+            --filename="${start_dir}/" \
+            --file-filter="Images (png, jpg, jpeg) | *.png *.jpg *.jpeg *.PNG *.JPG *.JPEG" \
+            --file-filter="All files | *" 2>/dev/null) || return 0
+          ;;
+        dialog)
+          file_path=$(DIALOGRC="$TMPRC" dialog --stdout --title " Select Background Image " \
+            --fselect "${start_dir}/" 16 68) || return 0
+          ;;
+        whiptail)
+          file_path=$(whiptail --title " Select Background Image " \
+            --inputbox "Path to PNG/JPG image:" 10 68 "$start_dir" 3>&1 1>&2 2>&3) || return 0
+          ;;
+        kdialog)
+          file_path=$(kdialog --title "Select Background Image" \
+            --getopenfilename "$start_dir" "*.png *.jpg *.jpeg|Images" 2>/dev/null) || return 0
+          ;;
+      esac
+      [[ -n "$file_path" ]] && bgart="$file_path"
+      ;;
+  esac
+}
+
+VGA_COLORS=(
+  black blue green cyan red magenta brown grey
+  darkgray lightblue lightgreen lightcyan lightred lightmagenta yellow white
+)
+
+load_config
+
+while true; do
+  sel=$(ui_menu "PacalWM Settings" "Select a setting to edit (~/.pacal.conf):" \
+    "bgcolor"     "$bgcolor" \
+    "wframecolor" "$wframecolor" \
+    "buttoncolor" "$buttoncolor" \
+    "framecolor"  "$framecolor" \
+    "tilecolor"   "$tilecolor" \
+    "charsize"    "$charsize" \
+    "desktops"    "$desktops" \
+    "windlaunch"  "$windlaunch" \
+    "bgmode"      "$bgmode" \
+    "bgart"       "$bgart" \
+    "DEFAULTS"    "Reset to Defaults" \
+    "EXIT"        "Exit") || break
+
+  case "$sel" in
+    bgcolor)
+      v=$(pick_from_list "Background (bgcolor)" "Choose desktop background color:" "$bgcolor" "${VGA_COLORS[@]}") && [[ -n "$v" ]] && bgcolor="$v" && save_config ;;
+    wframecolor)
+      v=$(pick_from_list "Active Window (wframecolor)" "Choose active window frame color:" "$wframecolor" "${VGA_COLORS[@]}") && [[ -n "$v" ]] && wframecolor="$v" && save_config ;;
+    buttoncolor)
+      v=$(pick_from_list "Window Buttons (buttoncolor)" "Choose window button color:" "$buttoncolor" "${VGA_COLORS[@]}") && [[ -n "$v" ]] && buttoncolor="$v" && save_config ;;
+    framecolor)
+      v=$(pick_from_list "Border & Text (framecolor)" "Choose border & text color:" "$framecolor" "${VGA_COLORS[@]}") && [[ -n "$v" ]] && framecolor="$v" && save_config ;;
+    tilecolor)
+      v=$(pick_from_list "Minimized Tile (tilecolor)" "Choose minimized tile color:" "$tilecolor" random "${VGA_COLORS[@]}") && [[ -n "$v" ]] && tilecolor="$v" && save_config ;;
+    charsize)
+      v=$(pick_from_list "Cell Size (charsize)" "Choose character cell size:" "$charsize" 10x22 8x16 9x15 8x14 6x13) && [[ -n "$v" ]] && charsize="$v" && save_config ;;
+    desktops)
+      v=$(pick_from_list "Virtual Desktops (desktops)" "Choose number of desktops:" "$desktops" 1 2 3 4 5 6 7 8 9) && [[ -n "$v" ]] && desktops="$v" && save_config ;;
+    windlaunch)
+      v=$(pick_from_list "Win+D Launcher (windlaunch)" "Choose Win+D launcher:" "$windlaunch" pacal rofi) && [[ -n "$v" ]] && windlaunch="$v" && save_config ;;
+    bgmode)
+      v=$(pick_from_list "BG Art Mode (bgmode)" "Choose ASCII/ANSI art mode:" "$bgmode" mono vga truecolor) && [[ -n "$v" ]] && bgmode="$v" && save_config ;;
+    bgart)
+      pick_bgart && save_config ;;
+    DEFAULTS)
+      reset_defaults
+      save_config
+      ;;
+    EXIT|"")
+      break
+      ;;
+  esac
+done

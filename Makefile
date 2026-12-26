@@ -9,7 +9,7 @@ XSESSIONSDIR ?= $(DATADIR)/xsessions
 FPC ?= fpc
 FPCFLAGS ?= -O2
 
-all: pacalwm pacalcfg
+all: pacalwm
 
 check-deps:
 	@echo "Checking build dependencies..."
@@ -21,9 +21,6 @@ check-deps:
 
 pacalwm: pacalwm.pas
 	$(FPC) $(FPCFLAGS) pacalwm.pas
-
-pacalcfg: pacalcfg.pas
-	$(FPC) $(FPCFLAGS) pacalcfg.pas
 
 install: all
 	install -d $(DESTDIR)$(BINDIR)
@@ -44,6 +41,6 @@ uninstall:
 	rm -f $(DESTDIR)$(XSESSIONSDIR)/pacalwm.desktop
 
 clean:
-	rm -f pacalwm pacalcfg *.o
+	rm -f pacalwm *.o
 
 .PHONY: all check-deps install uninstall clean

@@ -53,6 +53,11 @@ var
   pRx, pRy, pWx, pWy: cint;
   pMask: cuint;
   mIdx, topY: Integer;
+  sizeHints: TXSizeHints;
+  hintsSupplied: clong;
+  hasSizeHint, isTiny: Boolean;
+  minFW, minFH, minNW, minNH, availH: Integer;
+  ReloadRequested: Boolean = False;
   M: TMonitor;
   attr: TXWindowAttributes;
   ks: TKeySym;
@@ -60,6 +65,12 @@ var
   kc: TKeyCode;
   wmCheckAtom, wmNameAtom, utf8Atom: TAtom;
   wmNameStr: string;
+
+procedure HandleSIGUSR1(sig: cint); cdecl;
+begin
+  ReloadRequested := True;
+end;
+
 begin
   // Main entry point and event loop of PacalWM.
   // Connects to X11, configures error handling, grabs global hotkeys, creates the top status bar,
@@ -262,9 +273,16 @@ begin
   XMapWindow(Dpy, TopBarWin);
   RedrawTopBar;
 
+  fpSignal(SIGUSR1, @HandleSIGUSR1);
+
   LastTick := Now;
   while True do
   begin
+    if ReloadRequested then
+    begin
+      ReloadRequested := False;
+      ReloadConfiguration;
+    end;
     while XPending(Dpy) > 0 do
     begin
       XNextEvent(Dpy, @Ev);
@@ -310,9 +328,25 @@ begin
                 end;
                 if mIdx = GetBarMonIdx then topY := M.Y + CharH else topY := M.Y;
 
-                // Clamp opening window size if it exceeds monitor dimensions
+                // Enforce minimum opening size for unhinted or extremely small windows
+                // (at least 3/5 of monitor width and 3/4 of available height, char-aligned)
                 nw := attr.width;
                 nh := attr.height;
+                hasSizeHint := (XGetWMNormalHints(Dpy, Ev.xmaprequest.window, @sizeHints, @hintsSupplied) <> 0) and
+                               ((sizeHints.flags and (PSize or USSize)) <> 0);
+                isTiny := (nw < CharW * 20) or (nh < CharH * 10);
+                if ((not hasSizeHint) or isTiny) and (Frames[idx].Title <> 'About Pacal WM') then
+                begin
+                  availH := (M.Y + M.H) - topY;
+                  minFW := ((M.W * 3 div 5) div CharW) * CharW;
+                  minFH := ((availH * 3 div 4) div CharH) * CharH;
+                  minNW := minFW - BORDER_SIDE * 2;
+                  minNH := minFH - TitleH - BORDER_BOTTOM;
+                  if nw < minNW then nw := minNW;
+                  if nh < minNH then nh := minNH;
+                end;
+
+                // Clamp opening window size if it exceeds monitor dimensions
                 maxW := M.W - BORDER_SIDE * 2;
                 maxH := (M.Y + M.H) - topY - TitleH - BORDER_BOTTOM;
                 if nw > maxW then nw := maxW;

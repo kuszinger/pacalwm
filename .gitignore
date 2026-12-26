@@ -1,7 +1,6 @@
 # Free Pascal build artifacts
 *.o
 pacalwm
-pacalcfg
 
 # Package build directories
 pkg/
