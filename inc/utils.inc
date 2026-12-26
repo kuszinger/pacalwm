@@ -257,3 +257,53 @@ begin
   end;
   if Result = '' then Result := 'Untitled';
 end;
+
+procedure VolumeStepUp;
+begin
+  RunCapture('if command -v pactl >/dev/null 2>&1; then pactl set-sink-volume @DEFAULT_SINK@ +5% 2>/dev/null; elif command -v wpctl >/dev/null 2>&1; then wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+ 2>/dev/null; elif command -v amixer >/dev/null 2>&1; then amixer -q set Master 5%+ 2>/dev/null; fi');
+end;
+
+procedure VolumeStepDown;
+begin
+  RunCapture('if command -v pactl >/dev/null 2>&1; then pactl set-sink-volume @DEFAULT_SINK@ -5% 2>/dev/null; elif command -v wpctl >/dev/null 2>&1; then wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%- 2>/dev/null; elif command -v amixer >/dev/null 2>&1; then amixer -q set Master 5%- 2>/dev/null; fi');
+end;
+
+procedure VolumeToggleMute;
+begin
+  RunCapture('if command -v pactl >/dev/null 2>&1; then pactl set-sink-mute @DEFAULT_SINK@ toggle 2>/dev/null; elif command -v wpctl >/dev/null 2>&1; then wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle 2>/dev/null; elif command -v amixer >/dev/null 2>&1; then amixer -q set Master toggle 2>/dev/null; fi');
+end;
+
+procedure VolumeOpenMixer;
+begin
+  SpawnCmd('if command -v pavucontrol >/dev/null 2>&1; then pavucontrol; elif command -v alsamixer >/dev/null 2>&1; then alacritty --title "Mixer" -e alsamixer 2>/dev/null || uxterm -title "Mixer" -e alsamixer 2>/dev/null || xterm -title "Mixer" -e alsamixer; fi');
+end;
+
+function GetVolumeBar: string;
+var
+  outStr: string;
+  pct, steps: Integer;
+begin
+  outStr := Trim(RunCapture(
+    'if command -v pactl >/dev/null 2>&1; then ' +
+      'm=$(pactl get-sink-mute @DEFAULT_SINK@ 2>/dev/null); ' +
+      'if echo "$m" | grep -qi yes; then echo MUTE; ' +
+      'else pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null | grep -oE "[0-9]+%" | head -n1 | tr -d "%"; fi; ' +
+    'elif command -v wpctl >/dev/null 2>&1; then ' +
+      'w=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null); ' +
+      'if echo "$w" | grep -qi MUTED; then echo MUTE; ' +
+      'else echo "$w" | awk "{printf \"%d\", \$2*100+0.5}"; fi; ' +
+    'elif command -v amixer >/dev/null 2>&1; then ' +
+      'a=$(amixer get Master 2>/dev/null); ' +
+      'if echo "$a" | grep -q "\[off\]"; then echo MUTE; ' +
+      'else echo "$a" | grep -oE "\[[0-9]+%\]" | head -n1 | tr -d "[]%"; fi; ' +
+    'fi'));
+  if outStr = '' then
+    Exit('VOL:[----]');
+  if outStr = 'MUTE' then
+    Exit('VOL:[MUTE]');
+  pct := StrToIntDef(outStr, 0);
+  steps := (pct + 24) div 25;
+  if steps > 4 then steps := 4;
+  if steps < 0 then steps := 0;
+  Result := 'VOL:[' + StringOfChar('#', steps) + StringOfChar('.', 4 - steps) + ']';
+end;

@@ -610,15 +610,25 @@ begin
               end
               else if Ev.xbutton.window = TopBarWin then
               begin
-                if (Ev.xbutton.button = 4) and (Ev.xbutton.x >= VolX) and (Ev.xbutton.x <= VolEnd) then
+                if (Ev.xbutton.x >= VolX) and (Ev.xbutton.x <= VolEnd) then
                 begin
-                  RunCapture('pactl set-sink-volume @DEFAULT_SINK@ +5% 2>/dev/null');
-                  RedrawTopBar;
-                end
-                else if (Ev.xbutton.button = 5) and (Ev.xbutton.x >= VolX) and (Ev.xbutton.x <= VolEnd) then
-                begin
-                  RunCapture('pactl set-sink-volume @DEFAULT_SINK@ -5% 2>/dev/null');
-                  RedrawTopBar;
+                  if Ev.xbutton.button = 1 then
+                  begin
+                    VolumeToggleMute;
+                    RedrawTopBar;
+                  end
+                  else if Ev.xbutton.button = 3 then
+                    VolumeOpenMixer
+                  else if Ev.xbutton.button = 4 then
+                  begin
+                    VolumeStepUp;
+                    RedrawTopBar;
+                  end
+                  else if Ev.xbutton.button = 5 then
+                  begin
+                    VolumeStepDown;
+                    RedrawTopBar;
+                  end;
                 end
                 else if Ev.xbutton.x < 66 then OpenMainMenu(Monitors[GetBarMonIdx].X + 8, Monitors[GetBarMonIdx].Y + CharH)
                 else if (Ev.xbutton.x >= 66) and (Ev.xbutton.x < 138) then OpenWindowMenu(Monitors[GetBarMonIdx].X + 68, Monitors[GetBarMonIdx].Y + CharH)
@@ -904,17 +914,17 @@ begin
               CycleFocus
             else if ks = XF86XK_AudioRaiseVolume then
             begin
-              RunCapture('pactl set-sink-volume @DEFAULT_SINK@ +5% 2>/dev/null');
+              VolumeStepUp;
               RedrawTopBar;
             end
             else if ks = XF86XK_AudioLowerVolume then
             begin
-              RunCapture('pactl set-sink-volume @DEFAULT_SINK@ -5% 2>/dev/null');
+              VolumeStepDown;
               RedrawTopBar;
             end
             else if ks = XF86XK_AudioMute then
             begin
-              RunCapture('pactl set-sink-mute @DEFAULT_SINK@ toggle 2>/dev/null');
+              VolumeToggleMute;
               RedrawTopBar;
             end;
           end;

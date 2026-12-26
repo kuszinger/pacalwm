@@ -58,7 +58,7 @@ Img2ASCII converter:  $(fmt_item chafa chafa) $(fmt_item img2txt libcaca) $(fmt_
 File picker (cfg):    $(fmt_item dialog dialog) $(fmt_item zenity zenity) $(fmt_item kdialog kdialog)
 Screenshot capture:   $(fmt_item maim maim) $(fmt_item scrot scrot) $(fmt_item import imagemagick)
 Clipboard & notify:   $(fmt_item xclip xclip) $(fmt_item notify-send notify-send)
-Volume control:       $(fmt_item pactl pactl) ($(fmt_pres pactl))
+Volume control:       $(fmt_item pactl pactl) $(fmt_item wpctl wpctl) $(fmt_item amixer amixer)
 Network manager:      $(fmt_item nmtui nmtui) $(fmt_item nm-applet nm-applet)
 Systray bridge:       $(fmt_item snixembed snixembed) ($(fmt_pres snixembed))
 Screen locker:        $(fmt_item i3lock i3lock) $(fmt_item qdbus qdbus) $(fmt_item loginctl loginctl) $(fmt_item xflock4 xflock4) $(fmt_item gnome-screensaver-command gnome) $(fmt_item slock slock) $(fmt_item xscreensaver-command xscreensaver)

@@ -225,29 +225,7 @@ begin
   end;
 
   // Volume
-  volBar := 'VOL:[----]';
-  volOut := RunCapture('pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null');
-  pct := 0;
-  sl := TStringList.Create;
-  try
-    sl.Delimiter := ' ';
-    sl.DelimitedText := volOut;
-    for i := 0 to sl.Count - 1 do
-      if (Length(sl[i]) > 1) and (sl[i][Length(sl[i])] = '%') then
-      begin
-        pct := StrToIntDef(Copy(sl[i], 1, Length(sl[i]) - 1), 0);
-        Break;
-      end;
-  finally
-    sl.Free;
-  end;
-  steps := (pct + 24) div 25;
-  if steps > 4 then steps := 4;
-  if steps < 0 then steps := 0;
-  if Pos('yes', LowerCase(RunCapture('pactl get-sink-mute @DEFAULT_SINK@ 2>/dev/null'))) > 0 then
-    volBar := 'VOL:[MUTE]'
-  else
-    volBar := 'VOL:[' + StringOfChar('#', steps) + StringOfChar('.', 4 - steps) + ']';
+  volBar := GetVolumeBar;
 
   // Net
   netStr := 'DOWN';
