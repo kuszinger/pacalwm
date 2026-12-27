@@ -232,6 +232,8 @@ begin
   // Win + E (Tile windows)
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_e), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_e), Mod4Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_g), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_g), Mod4Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
 
   // Win + L (Lock screen)
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_l), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
@@ -818,6 +820,8 @@ begin
               DoCascade
             else if (ks = XK_e) and ((Ev.xkey.state and Mod4Mask) <> 0) then
               DoTile
+            else if (ks = XK_g) and ((Ev.xkey.state and Mod4Mask) <> 0) then
+              GrowFocusedWindow
             else if (ks = XK_l) and ((Ev.xkey.state and Mod4Mask) <> 0) then
               LockScreen
             else if (ks = XK_d) and ((Ev.xkey.state and Mod4Mask) <> 0) then

@@ -947,6 +947,78 @@ begin
   end;
 end;
 
+procedure GrowFocusedWindow;
+// Expands the focused window in all available directions until hitting monitor edges
+// or neighboring window frames (useful for filling holes after closing a tiled window).
+var
+  fa, oa: TXWindowAttributes;
+  mIdx, topY, i: Integer;
+  M: TMonitor;
+  newL, newR, newT, newB, newW, newH: Integer;
+begin
+  if (FocusedIdx < 0) or (FocusedIdx > High(Frames)) then Exit;
+  if Frames[FocusedIdx].Minimized or Frames[FocusedIdx].Fullscreen then Exit;
+  if XGetWindowAttributes(Dpy, Frames[FocusedIdx].FrameWin, @fa) = 0 then Exit;
+
+  mIdx := GetMonitorAt(fa.x + fa.width div 2, fa.y + fa.height div 2);
+  if (mIdx < 0) or (mIdx >= Length(Monitors)) then mIdx := 0;
+  if Length(Monitors) > 0 then
+    M := Monitors[mIdx]
+  else
+  begin
+    M.X := 0; M.Y := 0; M.W := ScrW; M.H := ScrH;
+  end;
+  if mIdx = GetBarMonIdx then topY := M.Y + CharH else topY := M.Y;
+
+  newL := M.X;
+  newR := M.X + M.W;
+  newT := topY;
+  newB := M.Y + M.H;
+
+  // Pass 1: expand horizontally against vertically-overlapping neighbors
+  for i := 0 to High(Frames) do
+  begin
+    if (i = FocusedIdx) or Frames[i].Minimized or (Frames[i].Desktop <> CurrentDesktop) then Continue;
+    if XGetWindowAttributes(Dpy, Frames[i].FrameWin, @oa) = 0 then Continue;
+    if (oa.y < fa.y + fa.height) and (oa.y + oa.height > fa.y) then
+    begin
+      if (oa.x + oa.width <= fa.x) and (oa.x + oa.width > newL) then
+        newL := oa.x + oa.width;
+      if (oa.x >= fa.x + fa.width) and (oa.x < newR) then
+        newR := oa.x;
+    end;
+  end;
+
+  // Pass 2: expand vertically against neighbors overlapping the new horizontal span
+  for i := 0 to High(Frames) do
+  begin
+    if (i = FocusedIdx) or Frames[i].Minimized or (Frames[i].Desktop <> CurrentDesktop) then Continue;
+    if XGetWindowAttributes(Dpy, Frames[i].FrameWin, @oa) = 0 then Continue;
+    if (oa.x < newR) and (oa.x + oa.width > newL) then
+    begin
+      if (oa.y + oa.height <= fa.y) and (oa.y + oa.height > newT) then
+        newT := oa.y + oa.height;
+      if (oa.y >= fa.y + fa.height) and (oa.y < newB) then
+        newB := oa.y;
+    end;
+  end;
+
+  // Snap to character grid without overlapping neighbors
+  newL := M.X + ((newL - M.X + CharW - 1) div CharW) * CharW;
+  newT := topY + ((newT - topY + CharH - 1) div CharH) * CharH;
+  newW := ((newR - newL) div CharW) * CharW;
+  newH := ((newB - newT) div CharH) * CharH;
+  if newW < 120 then newW := 120;
+  if newH < 80 then newH := 80;
+
+  Frames[FocusedIdx].Maximized := False;
+  XMoveResizeWindow(Dpy, Frames[FocusedIdx].ShadowWin, newL + CharW, newT + CharH, newW, newH);
+  XMoveResizeWindow(Dpy, Frames[FocusedIdx].FrameWin, newL, newT, newW, newH);
+  XResizeWindow(Dpy, Frames[FocusedIdx].Client, newW - BORDER_SIDE * 2, newH - TitleH - BORDER_BOTTOM);
+  RedrawFrame(FocusedIdx);
+  SendConfigureNotify(FocusedIdx);
+end;
+
 function GetWindowPID(win: TWindow): LongInt;
 var
   pidAtom, actualType: TAtom;

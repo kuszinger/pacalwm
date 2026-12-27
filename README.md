@@ -58,6 +58,7 @@ The name is a beloved double entendre:
 | `Win + 1..9` / `Win + Shift + 1..9` | Switch to workspace 1..9 / move window to workspace 1..9 |
 | `Win + D` | Open Applications launcher (`pacal` menu or `rofi`, configurable) |
 | `Win + C` / `Win + E` | **Cascade** / **Tile** windows on active display (press again to restore) |
+| `Win + G` | **Grow** focused window into surrounding free space (handy for filling a hole after closing a window in a tiled layout) |
 | `Win + H` / `Win + V` | Toggle **Horizontal** / **Vertical** split on focused window for next opened window |
 | `Win + H` / `Win + V` | Split focused window horizontally / vertically on next window launch |
 | `Win + Arrows` / `Win + Shift + Arrows` | Move focus directionally / swap window with neighbor |
