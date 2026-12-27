@@ -44,12 +44,16 @@ begin
 
     if (p > 0) and (p <= Length(items[i].LabelStr)) then
     begin
-      c := UpCase(items[i].LabelStr[p]);
-      if (c in ['A'..'Z', '0'..'9']) and not (c in used) then
+      for j := p to Length(items[i].LabelStr) do
       begin
-        used := used + [c];
-        items[i].HotkeyPos := p;
-        found := True;
+        c := UpCase(items[i].LabelStr[j]);
+        if (c in ['A'..'Z', '0'..'9']) and not (c in used) then
+        begin
+          used := used + [c];
+          items[i].HotkeyPos := j;
+          found := True;
+          Break;
+        end;
       end;
     end;
 
