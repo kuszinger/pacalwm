@@ -216,26 +216,32 @@ pick_bgart() {
       bgart="none"
       ;;
     FILE)
-      local start_dir="${HOME}"
-      [[ "$bgart" != "none" && -e "$bgart" ]] && start_dir="$bgart"
+      local start_path="${HOME}/"
+      if [[ "$bgart" != "none" && -e "$bgart" ]]; then
+        if [[ -d "$bgart" ]]; then
+          start_path="${bgart%/}/"
+        else
+          start_path="$bgart"
+        fi
+      fi
       case "$UI_BACKEND" in
         zenity)
           file_path=$(zenity --file-selection --title="Select Background Image" \
-            --filename="${start_dir}/" \
+            --filename="$start_path" \
             --file-filter="Images (png, jpg, jpeg) | *.png *.jpg *.jpeg *.PNG *.JPG *.JPEG" \
             --file-filter="All files | *" 2>/dev/null) || return 0
           ;;
         dialog)
           file_path=$(DIALOGRC="$TMPRC" dialog --stdout --title " Select Background Image " \
-            --fselect "${start_dir}/" 16 68) || return 0
+            --fselect "$start_path" 16 68) || return 0
           ;;
         whiptail)
           file_path=$(whiptail --title " Select Background Image " \
-            --inputbox "Path to PNG/JPG image:" 10 68 "$start_dir" 3>&1 1>&2 2>&3) || return 0
+            --inputbox "Path to PNG/JPG image:" 10 68 "$start_path" 3>&1 1>&2 2>&3) || return 0
           ;;
         kdialog)
           file_path=$(kdialog --title "Select Background Image" \
-            --getopenfilename "$start_dir" "*.png *.jpg *.jpeg|Images" 2>/dev/null) || return 0
+            --getopenfilename "$start_path" "*.png *.jpg *.jpeg|Images" 2>/dev/null) || return 0
           ;;
       esac
       [[ -n "$file_path" ]] && bgart="$file_path"
