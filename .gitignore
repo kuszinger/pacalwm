@@ -11,3 +11,11 @@ src/
 *~
 *.swp
 
+
+# Lazarus IDE files
+*.lpi
+*.lps
+backup/
+lib/
+*.compiled
+*.ppu
