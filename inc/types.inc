@@ -13,16 +13,19 @@ const
   VGA_RED        = $AA0000;
   VGA_GREEN      = $00AA00;
 
+  // Frame geometry & desktop tile constants
   BORDER_SIDE    = 6;
   BORDER_BOTTOM  = 8;
   TILE_W         = 88;
   TILE_H         = 116;
   TILE_GAP       = 6;
 
+  // Multimedia volume keysyms
   XF86XK_AudioLowerVolume = $1008FF11;
   XF86XK_AudioMute        = $1008FF12;
   XF86XK_AudioRaiseVolume = $1008FF13;
 
+  // Random dark VGA palette used for minimized desktop tiles when tilecolor=random
   DARK_NORMAL_VGA: array[0..5] of culong = (
     $000000, // Black
     $0000AA, // Dark Blue
@@ -33,10 +36,10 @@ const
   );
 
 type
-  TPendingSplit = (psNone, psHoriz, psVert);
+  TPendingSplit = (psNone, psHoriz, psVert); // Armed Win+H / Win+V split for next mapped window
   TNavDirection = (ndLeft, ndRight, ndUp, ndDown);
 
-  TMonitor = record
+  TMonitor = record // Active XRandR display rectangle
     X, Y, W, H: Integer;
     Name: string;
   end;
@@ -61,7 +64,7 @@ type
     Items: array of TMenuItem;
   end;
 
-  TFrame = record
+  TFrame = record // Tracked client window, its Pacal WM frame, drop shadow, and minimized tile
     Client: TWindow;
     FrameWin: TWindow;
     ShadowWin: TWindow;
@@ -86,6 +89,7 @@ var
   MainGC, MenuGC, SGC: TGC;
   Stipple: TPixmap;
 
+  // Character-cell grid dimensions (loaded from ~/.pacal.conf)
   CharW: Integer = 10;
   CharH: Integer = 22;
   TitleH: Integer = 22;
@@ -104,6 +108,7 @@ var
   TextBaseY: Integer = 16;
   ActiveMenuTag: Integer = 0; // 0=none, 1=Pacal, 2=Window, 3=Help
 
+  // Hit-test X ranges on TopBarWin for desktops, volume, net, and systray
   NumDesktops: Integer = 4;
   CurrentDesktop: Integer = 1;
   DskX: Integer = 202;
@@ -118,6 +123,7 @@ var
   NetX: Integer = 208;
   NetEnd: Integer = 288;
 
+  // Managed windows, focus state, and pending split state
   Frames: array of TFrame;
   FocusedIdx: Integer = -1;
   PendingSplitMode: TPendingSplit = psNone;

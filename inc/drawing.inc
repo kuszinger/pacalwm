@@ -365,6 +365,8 @@ begin
 end;
 
 procedure RunSyncCmd(const cmd: string);
+// Temporarily restores SIGCHLD to SIG_DFL around fpSystem so WaitProcess can reap
+// the child cleanly instead of spinning on ECHILD while SIG_IGN is active.
 begin
   fpSignal(SIGCHLD, SignalHandler(SIG_DFL));
   try

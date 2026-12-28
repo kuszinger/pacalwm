@@ -194,7 +194,11 @@ var
   nItems, bytesAfter: culong;
   prop: PByte;
   atomVal: PAtom;
-  netWmType, netTypeCombo, netTypeDMenu, netTypePMenu, netTypeTooltip, netTypeNotif, netTypeSplash: TAtom;
+  netWmType, netTypeCombo, netTypeDMenu, netTypePMenu, netTypeTooltip, netTypeNotif, netTypeSplash, netTypeMenu, netTypeDock: TAtom;
+  motifAtom: TAtom;
+  mHints: Pculong;
+  wmHints: PXWMHints;
+  wa: TXWindowAttributes;
   i: culong;
 begin
   Result := False;
@@ -205,6 +209,8 @@ begin
   netTypeTooltip := XInternAtom(Dpy, '_NET_WM_WINDOW_TYPE_TOOLTIP', False);
   netTypeNotif := XInternAtom(Dpy, '_NET_WM_WINDOW_TYPE_NOTIFICATION', False);
   netTypeSplash := XInternAtom(Dpy, '_NET_WM_WINDOW_TYPE_SPLASH', False);
+  netTypeMenu := XInternAtom(Dpy, '_NET_WM_WINDOW_TYPE_MENU', False);
+  netTypeDock := XInternAtom(Dpy, '_NET_WM_WINDOW_TYPE_DOCK', False);
 
   prop := nil;
   if XGetWindowProperty(Dpy, w, netWmType, 0, 8, False, 4 {XA_ATOM},
@@ -217,7 +223,8 @@ begin
       begin
         if (atomVal^ = netTypeCombo) or (atomVal^ = netTypeDMenu) or
            (atomVal^ = netTypePMenu) or (atomVal^ = netTypeTooltip) or
-           (atomVal^ = netTypeNotif) or (atomVal^ = netTypeSplash) then
+           (atomVal^ = netTypeNotif) or (atomVal^ = netTypeSplash) or
+           (atomVal^ = netTypeMenu) or (atomVal^ = netTypeDock) then
         begin
           Result := True;
           Break;
@@ -227,9 +234,38 @@ begin
       XFree(prop);
     end;
   end;
+  if Result then Exit;
+
+  // Non-focusable popup hints (WM_HINTS InputHint = False)
+  wmHints := XGetWMHints(Dpy, w);
+  if wmHints <> nil then
+  begin
+    if ((wmHints^.flags and InputHint) <> 0) and (wmHints^.input = 0) then
+      Result := True;
+    XFree(wmHints);
+    if Result then Exit;
+  end;
+
+  // Small frameless popups (_MOTIF_WM_HINTS decorations = 0, e.g. Lazarus/Qt6 THintWindow)
+  motifAtom := XInternAtom(Dpy, '_MOTIF_WM_HINTS', False);
+  prop := nil;
+  if XGetWindowProperty(Dpy, w, motifAtom, 0, 5, False, AnyPropertyType,
+    @actualType, @actualFormat, @nItems, @bytesAfter, @prop) = 0 then
+  begin
+    if (prop <> nil) and (nItems >= 3) then
+    begin
+      mHints := Pculong(prop);
+      if ((mHints[0] and 2) <> 0) and (mHints[2] = 0) and
+         (XGetWindowAttributes(Dpy, w, @wa) <> 0) and
+         (wa.width < 500) and (wa.height < 200) then
+        Result := True;
+    end;
+    if prop <> nil then XFree(prop);
+  end;
 end;
 
 function IsDialogOrUtility(w: TWindow): Boolean;
+// Returns True for dialogs, utility windows, or transient popups that should keep their natural size.
 var
   transFor: TWindow;
   actualType: TAtom;
@@ -300,26 +336,31 @@ begin
 end;
 
 procedure VolumeStepUp;
+// Increases default sink volume by 5% using pactl -> wpctl -> amixer fallback.
 begin
   RunCapture('if command -v pactl >/dev/null 2>&1; then pactl set-sink-volume @DEFAULT_SINK@ +5% 2>/dev/null; elif command -v wpctl >/dev/null 2>&1; then wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+ 2>/dev/null; elif command -v amixer >/dev/null 2>&1; then amixer -q set Master 5%+ 2>/dev/null; fi');
 end;
 
 procedure VolumeStepDown;
+// Decreases default sink volume by 5% using pactl -> wpctl -> amixer fallback.
 begin
   RunCapture('if command -v pactl >/dev/null 2>&1; then pactl set-sink-volume @DEFAULT_SINK@ -5% 2>/dev/null; elif command -v wpctl >/dev/null 2>&1; then wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%- 2>/dev/null; elif command -v amixer >/dev/null 2>&1; then amixer -q set Master 5%- 2>/dev/null; fi');
 end;
 
 procedure VolumeToggleMute;
+// Toggles mute on the default audio sink using pactl -> wpctl -> amixer fallback.
 begin
   RunCapture('if command -v pactl >/dev/null 2>&1; then pactl set-sink-mute @DEFAULT_SINK@ toggle 2>/dev/null; elif command -v wpctl >/dev/null 2>&1; then wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle 2>/dev/null; elif command -v amixer >/dev/null 2>&1; then amixer -q set Master toggle 2>/dev/null; fi');
 end;
 
 procedure VolumeOpenMixer;
+// Launches pavucontrol (or alsamixer in a terminal) on right-clicking VOL:[...].
 begin
   SpawnCmd('if command -v pavucontrol >/dev/null 2>&1; then pavucontrol; elif command -v alsamixer >/dev/null 2>&1; then alacritty --title "Mixer" -e alsamixer 2>/dev/null || uxterm -title "Mixer" -e alsamixer 2>/dev/null || xterm -title "Mixer" -e alsamixer; fi');
 end;
 
 function GetVolumeBar: string;
+// Queries current volume/mute state (pactl -> wpctl -> amixer) and formats VOL:[##..] / VOL:[MUTE].
 var
   outStr: string;
   pct, steps: Integer;
