@@ -193,6 +193,26 @@ begin
     end;
 end;
 
+procedure RaiseAlwaysOnTop;
+// Keeps AlwaysOnTop windows (e.g. Picture-in-Picture) above normal windows, while keeping
+// TopBarWin and open menus above everything.
+var
+  i: Integer;
+begin
+  for i := 0 to High(Frames) do
+  begin
+    if Frames[i].AlwaysOnTop and (not Frames[i].Minimized) and
+       ((Frames[i].Desktop = CurrentDesktop) or Frames[i].Sticky) then
+    begin
+      if Frames[i].ShadowWin <> 0 then XRaiseWindow(Dpy, Frames[i].ShadowWin);
+      if Frames[i].FrameWin <> 0 then XRaiseWindow(Dpy, Frames[i].FrameWin);
+    end;
+  end;
+  if TopBarWin <> 0 then XRaiseWindow(Dpy, TopBarWin);
+  if MenuOpen and (MainMenu.Win <> 0) then XRaiseWindow(Dpy, MainMenu.Win);
+  if SubMenuOpen and (SubMenu.Win <> 0) then XRaiseWindow(Dpy, SubMenu.Win);
+end;
+
 procedure FocusFrame(idx: Integer);
 // Raises the selected window and its shadow, assigns X11 keyboard focus, and promotes it in MRU order.
 // Redraws both the newly focused frame and the previously focused frame to update active borders.
@@ -221,6 +241,8 @@ begin
     UpdateMRU(Frames[idx].Client);
     if (Frames[idx].Desktop >= 1) and (Frames[idx].Desktop <= 8) then
       DesktopLastFocused[Frames[idx].Desktop] := Frames[idx].Client;
+    if not Frames[idx].Fullscreen then
+      RaiseAlwaysOnTop;
   end;
 end;
 
@@ -237,10 +259,12 @@ begin
 
   CloseMenus;
 
-  // Unmap windows and tiles from the old desktop
+  // Unmap windows and tiles from the old desktop (keep Sticky windows visible)
   for i := 0 to High(Frames) do
   begin
-    if Frames[i].Desktop = oldDesk then
+    if Frames[i].Sticky then
+      Frames[i].Desktop := dest
+    else if Frames[i].Desktop = oldDesk then
     begin
       if Frames[i].Minimized then
       begin

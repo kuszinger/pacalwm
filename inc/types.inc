@@ -79,6 +79,8 @@ type
     TileSavedX, TileSavedY, TileSavedW, TileSavedH: Integer;
     Fullscreen: Boolean;
     FsSavedX, FsSavedY, FsSavedW, FsSavedH: Integer;
+    AlwaysOnTop: Boolean;
+    Sticky: Boolean;
   end;
 
 var
@@ -171,6 +173,7 @@ procedure OpenHelpMenu(x, y: Integer); forward;
 procedure OpenSubmenu(x, y: Integer; subIdx: Integer); forward;
 procedure BuildXdgMenu; forward;
 procedure FocusFrame(idx: Integer); forward;
+procedure RaiseAlwaysOnTop; forward;
 procedure ResizeFrame(idx, fw, fh: Integer); forward;
 procedure RestoreFrame(idx: Integer); forward;
 procedure ToggleMaximize(idx: Integer); forward;

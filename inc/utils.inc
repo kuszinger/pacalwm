@@ -305,6 +305,26 @@ begin
   end;
 end;
 
+function IsPiPWindow(w: TWindow): Boolean;
+// Returns True if the client window has WM_WINDOW_ROLE = "PictureInPicture" (e.g. Firefox PiP).
+var
+  roleAtom, actualType: TAtom;
+  actualFormat: cint;
+  nItems, bytesAfter: culong;
+  prop: PChar;
+begin
+  Result := False;
+  roleAtom := XInternAtom(Dpy, 'WM_WINDOW_ROLE', False);
+  prop := nil;
+  if (XGetWindowProperty(Dpy, w, roleAtom, 0, 64, False, 31 {XA_STRING},
+        @actualType, @actualFormat, @nItems, @bytesAfter, @prop) = Success) and (prop <> nil) then
+  begin
+    if nItems > 0 then
+      Result := LowerCase(Trim(StrPas(prop))) = 'pictureinpicture';
+    XFree(prop);
+  end;
+end;
+
 function FetchTitle(client: TWindow): string;
 // Queries _NET_WM_NAME (UTF8) and WM_NAME properties to retrieve a client's window title.
 // Falls back to 'Untitled' if no title property is set by the client.

@@ -317,6 +317,8 @@ begin
                 Frames[idx].Desktop := CurrentDesktop;
                 Frames[idx].TileWin := 0;
                 Frames[idx].Fullscreen := False;
+                Frames[idx].AlwaysOnTop := IsPiPWindow(Frames[idx].Client);
+                Frames[idx].Sticky := Frames[idx].AlwaysOnTop;
                 if not TileRandom then
                   Frames[idx].TileBg := TileColor
                 else
