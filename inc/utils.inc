@@ -336,9 +336,9 @@ begin
 end;
 
 procedure VolumeStepUp;
-// Increases default sink volume by 5% using pactl -> wpctl -> amixer fallback.
+// Increases default sink volume by 5% (capped at 150%) using pactl -> wpctl -> amixer fallback.
 begin
-  RunCapture('if command -v pactl >/dev/null 2>&1; then pactl set-sink-volume @DEFAULT_SINK@ +5% 2>/dev/null; elif command -v wpctl >/dev/null 2>&1; then wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+ 2>/dev/null; elif command -v amixer >/dev/null 2>&1; then amixer -q set Master 5%+ 2>/dev/null; fi');
+  RunCapture('if command -v pactl >/dev/null 2>&1; then v=$(pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null | grep -oE "[0-9]+%" | head -n1 | tr -d "%"); n=$(( ${v:-0} + 5 )); [ "$n" -gt 150 ] && n=150; pactl set-sink-volume @DEFAULT_SINK@ "${n}%" 2>/dev/null; elif command -v wpctl >/dev/null 2>&1; then wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+ 2>/dev/null; elif command -v amixer >/dev/null 2>&1; then amixer -q set Master 5%+ 2>/dev/null; fi');
 end;
 
 procedure VolumeStepDown;
@@ -384,6 +384,8 @@ begin
   if outStr = 'MUTE' then
     Exit('VOL:[MUTE]');
   pct := StrToIntDef(outStr, 0);
+  if pct > 100 then
+    Exit('VOL:[' + IntToStr(pct) + '%]');
   steps := (pct + 24) div 25;
   if steps > 4 then steps := 4;
   if steps < 0 then steps := 0;
