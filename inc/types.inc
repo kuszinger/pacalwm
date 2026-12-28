@@ -116,6 +116,7 @@ var
   TrayIcons: array of TWindow;
   TrayAtom, TrayOpcodeAtom, ManagerAtom: TAtom;
   NetSupportedAtom, NetWmStateAtom, NetWmStateFullscreenAtom: TAtom;
+  NetActiveWindowAtom, NetWmStateDemandsAttentionAtom: TAtom;
   TrayX: Integer = 400;
   InfoX: Integer = 100;
   VolX: Integer = 100;
@@ -132,6 +133,8 @@ var
   LastSplitTime: TDateTime = 0;
   LastMinAll: array of TWindow;
   DesktopLastFocused: array[1..8] of TWindow;
+  DesktopUrgent: array[1..8] of Boolean;
+  UrgentBlinkOn: Boolean = True;
 
   DragMode: Integer = 0; // 0=none, 1=move, 2=resize
   DragIdx: Integer = -1;

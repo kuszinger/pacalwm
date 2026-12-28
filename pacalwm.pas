@@ -62,7 +62,8 @@ var
   M: TMonitor;
   attr: TXWindowAttributes;
   ks: TKeySym;
-  supportedAtoms: array[0..1] of TAtom;
+  supportedAtoms: array[0..3] of TAtom;
+  wmHints: PXWMHints;
   kc: TKeyCode;
   wmCheckAtom, wmNameAtom, utf8Atom: TAtom;
   wmNameStr: string;
@@ -96,10 +97,14 @@ begin
   NetSupportedAtom := XInternAtom(Dpy, '_NET_SUPPORTED', False);
   NetWmStateAtom := XInternAtom(Dpy, '_NET_WM_STATE', False);
   NetWmStateFullscreenAtom := XInternAtom(Dpy, '_NET_WM_STATE_FULLSCREEN', False);
+  NetActiveWindowAtom := XInternAtom(Dpy, '_NET_ACTIVE_WINDOW', False);
+  NetWmStateDemandsAttentionAtom := XInternAtom(Dpy, '_NET_WM_STATE_DEMANDS_ATTENTION', False);
   supportedAtoms[0] := NetWmStateAtom;
   supportedAtoms[1] := NetWmStateFullscreenAtom;
+  supportedAtoms[2] := NetActiveWindowAtom;
+  supportedAtoms[3] := NetWmStateDemandsAttentionAtom;
   XChangeProperty(Dpy, Root, NetSupportedAtom, 4 {XA_ATOM}, 32,
-    PropModeReplace, @supportedAtoms[0], 2);
+    PropModeReplace, @supportedAtoms[0], 4);
 
   Stipple := XCreatePixmap(Dpy, Root, CharW, CharH, DefaultDepth(Dpy, ScreenNum));
   SGC := XCreateGC(Dpy, Stipple, 0, nil);
@@ -568,6 +573,21 @@ begin
               if Ev.xclient.data.l[1] = 0 then // SYSTEM_TRAY_REQUEST_DOCK
                 DockTrayIcon(TWindow(Ev.xclient.data.l[2]));
             end
+            else if Ev.xclient.message_type = NetActiveWindowAtom then
+            begin
+              idx := FindByClient(Ev.xclient.window);
+              if idx >= 0 then
+              begin
+                if Frames[idx].Desktop <> CurrentDesktop then
+                begin
+                  DesktopUrgent[Frames[idx].Desktop] := True;
+                  UrgentBlinkOn := True;
+                  RedrawTopBar;
+                end
+                else if not Frames[idx].Minimized then
+                  FocusFrame(idx);
+              end;
+            end
             else if Ev.xclient.message_type = NetWmStateAtom then
             begin
               idx := FindByClient(Ev.xclient.window);
@@ -579,6 +599,18 @@ begin
                   0: SetFullscreen(idx, False);
                   1: SetFullscreen(idx, True);
                   2: SetFullscreen(idx, not Frames[idx].Fullscreen);
+                end;
+              end
+              else if (idx >= 0) and
+                      ((TAtom(Ev.xclient.data.l[1]) = NetWmStateDemandsAttentionAtom) or
+                       (TAtom(Ev.xclient.data.l[2]) = NetWmStateDemandsAttentionAtom)) then
+              begin
+                if ((Ev.xclient.data.l[0] = 1) or (Ev.xclient.data.l[0] = 2)) and
+                   (Frames[idx].Desktop <> CurrentDesktop) then
+                begin
+                  DesktopUrgent[Frames[idx].Desktop] := True;
+                  UrgentBlinkOn := True;
+                  RedrawTopBar;
                 end;
               end;
             end;
@@ -946,8 +978,9 @@ begin
           end;
       end;
     end;
-    if (Now - LastTick) * 86400 >= 2.0 then
+    if (Now - LastTick) * 86400 >= 1.0 then
     begin
+      UrgentBlinkOn := not UrgentBlinkOn;
       RedrawTopBar;
       LastTick := Now;
     end;

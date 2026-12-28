@@ -233,6 +233,7 @@ begin
   if (dest < 1) or (dest > NumDesktops) or (dest = CurrentDesktop) then Exit;
   oldDesk := CurrentDesktop;
   CurrentDesktop := dest;
+  DesktopUrgent[dest] := False;
 
   CloseMenus;
 

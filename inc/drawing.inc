@@ -277,6 +277,21 @@ begin
       XSetForeground(Dpy, MenuGC, VGA_YELLOW);
       DrawTextStr(TopBarWin, MenuGC, DskX + (i - 1) * 36 + 2, TextBaseY, '[' + IntToStr(i) + ']');
     end
+    else if DesktopUrgent[i] then
+    begin
+      if UrgentBlinkOn then
+      begin
+        XSetForeground(Dpy, MenuGC, VGA_RED);
+        XFillRectangle(Dpy, TopBarWin, MenuGC, DskX + (i - 1) * 36, 2, 32, CharH - 4);
+        XSetForeground(Dpy, MenuGC, VGA_YELLOW);
+        DrawTextStr(TopBarWin, MenuGC, DskX + (i - 1) * 36 + 2, TextBaseY, '[' + IntToStr(i) + ']');
+      end
+      else
+      begin
+        XSetForeground(Dpy, MenuGC, VGA_RED);
+        DrawTextStr(TopBarWin, MenuGC, DskX + (i - 1) * 36 + 2, TextBaseY, ' ' + IntToStr(i) + ' ');
+      end;
+    end
     else
     begin
       XSetForeground(Dpy, MenuGC, VGA_DARK_GRAY);
