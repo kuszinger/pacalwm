@@ -97,8 +97,9 @@ Pacal WM works out of the box and automatically integrates with these tools if i
 - **File picker (`pacalcfg`):** `dialog` → `zenity` → `kdialog` (falls back to terminal path prompt)
 - **Screenshot capture (`pacalshot`):** `maim` → `scrot` → `import` (`imagemagick`)
 - **Clipboard & notifications:** `xclip`, `notify-send` (`libnotify`)
-- **Volume control:** `pactl`
-- **Network manager:** `nmtui`, `nm-applet`
+- **Volume control:** `pactl` → `wpctl` → `amixer`
+- **Opening mixer:** `pavucontrol` → `alsamixer`
+- **Network manager:** `nmtui` (systray: `nm-applet`)
 - **Systray bridge:** `snixembed`
 - **Screen locker (`Win+L`):** `i3lock` → `qdbus` → `loginctl` → `xflock4` → `gnome-screensaver-command` → `slock` → `xscreensaver-command`
 - **Session daemons:** `dunst`, `xfce4-power-manager`, `xrdb`
