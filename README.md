@@ -87,7 +87,7 @@ sudo make install   # installs pacalwm, pacalcfg, pacalshot, pacalabout, pacalwm
 To uninstall: `sudo make uninstall`. On Arch/Manjaro, you can also build with `makepkg -si`.
 
 ### Optional Helper Programs
-Pacal WM works out of the box and automatically integrates with these tools if installed. You can also view their live installed/missing status anytime via **Help → About** (`pacalabout`). Listed in usage/fallback order:
+Pacal WM works out of the box and automatically integrates with these tools if installed. You can also view their live installed/missing status anytime via **Help / About** (`pacalabout`). Listed in usage → fallback order:
 
 - **Terminal:** `alacritty` → `uxterm` → `xterm`
 - **App launcher (`Win+D`):** `rofi` → built-in Pacal menu
