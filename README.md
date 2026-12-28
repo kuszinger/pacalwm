@@ -21,9 +21,9 @@ The name is a beloved double entendre:
 - **Turbo Vision Aesthetic:**
   - Double-line window borders with active/inactive VGA styling, `[■]` close, `[v]` minimize, `[^]` / `[=]` maximize/restore, titlebar double-click maximize, and character-cell drop shadows over a stippled desktop.
 - **Top Menu & Pacalbar:**
-  - Borland-style menu bar with red hotkey triggers: **P**acal (`Win+P`), **W**indow (`Win+W`), and **H**elp (`Win+H`).
+  - Borland-style menu bar with red hotkey triggers: **P**acal (`Win+P`), **W**indow (`Win+W`).
   - Smooth keyboard navigation: `Left`/`Right` arrows jump between top-level menus or open/close submenus, plus glowing unique letter hotkeys.
-  - **Virtual Desktops:** `[1] 2 3 4` workspace indicators on the top bar; click or use `Win+1..9` / `Ctrl+Alt+Left/Right`.
+  - **Virtual Desktops:** `[1] 2 3 4` (up to 9) workspace indicators on the top bar; click or use `Win+1..9` / `Ctrl+Alt+Left/Right`.
   - **System Tray (XEmbed & SNI):** Native X11 system tray (`_NET_SYSTEM_TRAY_S0`) supporting both classic XEmbed icons and modern StatusNotifierItem apps (via `snixembed`).
   - **Volume, Network & Status:** Interactive `VOL:[##..]` (scroll wheel + hardware `XF86Audio*` media keys), `NET:UP/DOWN` with `nmtui` launch, memory, battery, and clock.
 - **Multi-Display (`xrandr`) & Movable Pacalbar:**
