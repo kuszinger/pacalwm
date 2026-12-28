@@ -42,7 +42,7 @@ fmt_pres() {
 }
 
 TEXT=$(cat <<EOF
-Pacal WM v0.91b
+Pacal WM v0.92b
 Retro X11 Window Manager in Free Pascal
 Inspired by Borland Turbo Pascal 7.0 / Turbo Vision
 
@@ -86,7 +86,7 @@ button_label_active_color = (WHITE,GREEN,ON)
 button_label_inactive_color = (WHITE,BLUE,ON)
 RCEOF
   printf '\033]4;4;#000088\007\033]4;3;#ffff55\007\033]4;11;#ffff55\007\033]4;2;#00aa00\007\033]4;6;#008888\007\033]4;7;#ffffff\007\033]4;5;#b0b8c8\007'
-  DIALOGRC="$TMPRC" dialog --colors --title " About Pacal WM v0.91b " --msgbox "$TEXT" 0 0
+  DIALOGRC="$TMPRC" dialog --colors --title " About Pacal WM v0.92b " --msgbox "$TEXT" 0 0
 else
   printf '%b\n' "$TEXT" | less -R
 fi
