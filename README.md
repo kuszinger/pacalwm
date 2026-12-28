@@ -73,7 +73,10 @@ The name is a beloved double entendre:
 
 ## Building and Installing
 
-**Requirements:** `fpc` (>= 3.2.0), `libx11-dev`, `alacritty` (falls back to `uxterm` / `xterm`), and `Xephyr` (optional, for nested testing via `./test-pas.sh`).
+**Requirements:**
+- `fpc` (>= 3.2.0)
+- `libx11-dev`
+- _`Xephyr` (optional, for nested testing via `./test-pas.sh`)_.
 
 ```bash
 make check-deps
