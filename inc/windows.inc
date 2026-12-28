@@ -366,7 +366,8 @@ begin
   if (FocusedIdx < 0) or (FocusedIdx > High(Frames)) or Frames[FocusedIdx].Minimized or (Frames[FocusedIdx].Desktop <> CurrentDesktop) then
   begin
     for i := 0 to High(Frames) do
-      if not Frames[i].Minimized and (Frames[i].Desktop = CurrentDesktop) then
+      if not Frames[i].Minimized and (Frames[i].Desktop = CurrentDesktop) and
+       (not Frames[i].AlwaysOnTop) and (not Frames[i].Sticky) then
       begin
         FocusFrame(i);
         Exit;
@@ -383,7 +384,8 @@ begin
 
   for i := 0 to High(Frames) do
   begin
-    if (i = FocusedIdx) or Frames[i].Minimized or (Frames[i].Desktop <> CurrentDesktop) then Continue;
+    if (i = FocusedIdx) or Frames[i].Minimized or (Frames[i].Desktop <> CurrentDesktop) or
+       Frames[i].AlwaysOnTop or Frames[i].Sticky then Continue;
     if XGetWindowAttributes(Dpy, Frames[i].FrameWin, @attr) = 0 then Continue;
     targetX := attr.x;
     targetY := attr.y;
@@ -507,7 +509,8 @@ begin
 
   for i := 0 to High(Frames) do
   begin
-    if (i = FocusedIdx) or Frames[i].Minimized or (Frames[i].Desktop <> CurrentDesktop) then Continue;
+    if (i = FocusedIdx) or Frames[i].Minimized or (Frames[i].Desktop <> CurrentDesktop) or
+       Frames[i].AlwaysOnTop or Frames[i].Sticky then Continue;
     if XGetWindowAttributes(Dpy, Frames[i].FrameWin, @attr) = 0 then Continue;
     targetX := attr.x;
     targetY := attr.y;
@@ -730,7 +733,8 @@ begin
 
   SetLength(openIdx, 0);
   for i := 0 to High(Frames) do
-    if not Frames[i].Minimized and (Frames[i].Desktop = CurrentDesktop) then
+    if not Frames[i].Minimized and (Frames[i].Desktop = CurrentDesktop) and
+       (not Frames[i].AlwaysOnTop) and (not Frames[i].Sticky) then
     begin
       if (XGetWindowAttributes(Dpy, Frames[i].FrameWin, @attr) <> 0) and
          (GetMonitorAt(attr.x + attr.width div 2, attr.y + attr.height div 2) = mIdx) then
@@ -836,6 +840,7 @@ begin
   begin
     j := FindByClient(MRU[i]);
     if (j >= 0) and not Frames[j].Minimized and (Frames[j].Desktop = CurrentDesktop) and
+       (not Frames[j].AlwaysOnTop) and (not Frames[j].Sticky) and
        (XGetWindowAttributes(Dpy, Frames[j].FrameWin, @attr) <> 0) and
        (GetMonitorAt(attr.x + attr.width div 2, attr.y + attr.height div 2) = mIdx) then
     begin
@@ -855,6 +860,7 @@ begin
     for i := High(Frames) downto 0 do
     begin
       if not Frames[i].Minimized and (Frames[i].Desktop = CurrentDesktop) and
+         (not Frames[i].AlwaysOnTop) and (not Frames[i].Sticky) and
          (XGetWindowAttributes(Dpy, Frames[i].FrameWin, @attr) <> 0) and
          (GetMonitorAt(attr.x + attr.width div 2, attr.y + attr.height div 2) = mIdx) then
       begin
@@ -982,7 +988,8 @@ var
   newL, newR, newT, newB, newW, newH: Integer;
 begin
   if (FocusedIdx < 0) or (FocusedIdx > High(Frames)) then Exit;
-  if Frames[FocusedIdx].Minimized or Frames[FocusedIdx].Fullscreen then Exit;
+  if Frames[FocusedIdx].Minimized or Frames[FocusedIdx].Fullscreen or
+     Frames[FocusedIdx].AlwaysOnTop or Frames[FocusedIdx].Sticky then Exit;
   if XGetWindowAttributes(Dpy, Frames[FocusedIdx].FrameWin, @fa) = 0 then Exit;
 
   mIdx := GetMonitorAt(fa.x + fa.width div 2, fa.y + fa.height div 2);
@@ -1003,7 +1010,8 @@ begin
   // Pass 1: expand horizontally against vertically-overlapping neighbors
   for i := 0 to High(Frames) do
   begin
-    if (i = FocusedIdx) or Frames[i].Minimized or (Frames[i].Desktop <> CurrentDesktop) then Continue;
+    if (i = FocusedIdx) or Frames[i].Minimized or (Frames[i].Desktop <> CurrentDesktop) or
+       Frames[i].AlwaysOnTop or Frames[i].Sticky then Continue;
     if XGetWindowAttributes(Dpy, Frames[i].FrameWin, @oa) = 0 then Continue;
     if (oa.y < fa.y + fa.height) and (oa.y + oa.height > fa.y) then
     begin
@@ -1017,7 +1025,8 @@ begin
   // Pass 2: expand vertically against neighbors overlapping the new horizontal span
   for i := 0 to High(Frames) do
   begin
-    if (i = FocusedIdx) or Frames[i].Minimized or (Frames[i].Desktop <> CurrentDesktop) then Continue;
+    if (i = FocusedIdx) or Frames[i].Minimized or (Frames[i].Desktop <> CurrentDesktop) or
+       Frames[i].AlwaysOnTop or Frames[i].Sticky then Continue;
     if XGetWindowAttributes(Dpy, Frames[i].FrameWin, @oa) = 0 then Continue;
     if (oa.x < newR) and (oa.x + oa.width > newL) then
     begin
@@ -1042,6 +1051,7 @@ begin
   XResizeWindow(Dpy, Frames[FocusedIdx].Client, newW - BORDER_SIDE * 2, newH - TitleH - BORDER_BOTTOM);
   RedrawFrame(FocusedIdx);
   SendConfigureNotify(FocusedIdx);
+  RaiseAlwaysOnTop;
 end;
 
 function GetWindowPID(win: TWindow): LongInt;
@@ -1146,13 +1156,15 @@ var
 begin
   SetLength(LastMinAll, 0);
   for i := 0 to High(Frames) do
-    if not Frames[i].Minimized and (Frames[i].Desktop = CurrentDesktop) then
+    if not Frames[i].Minimized and (Frames[i].Desktop = CurrentDesktop) and
+       (not Frames[i].AlwaysOnTop) and (not Frames[i].Sticky) then
     begin
       SetLength(LastMinAll, Length(LastMinAll) + 1);
       LastMinAll[High(LastMinAll)] := Frames[i].Client;
     end;
   for i := 0 to High(Frames) do
-    if not Frames[i].Minimized and (Frames[i].Desktop = CurrentDesktop) then
+    if not Frames[i].Minimized and (Frames[i].Desktop = CurrentDesktop) and
+       (not Frames[i].AlwaysOnTop) and (not Frames[i].Sticky) then
       MinimizeFrame(i);
 end;
 

@@ -377,7 +377,8 @@ begin
                 fh := nh + TitleH + BORDER_BOTTOM;
 
                 splitUsed := False;
-                if (PendingSplitMode <> psNone) and (Frames[idx].Title <> 'About Pacal WM') then
+                if (PendingSplitMode <> psNone) and (Frames[idx].Title <> 'About Pacal WM') and
+                   (not Frames[idx].AlwaysOnTop) then
                 begin
                   tIdx := FindByClient(PendingSplitClient);
                   if (tIdx >= 0) and (tIdx <> idx) and (not Frames[tIdx].Minimized) and
@@ -428,6 +429,11 @@ begin
                   begin
                     nx := M.X + (M.W - fw) div 2;
                     ny := topY + ((M.Y + M.H - topY) - fh) div 2;
+                  end
+                  else if Frames[idx].AlwaysOnTop then
+                  begin
+                    nx := M.X + M.W - fw - CharW;
+                    ny := M.Y + M.H - fh - CharH;
                   end
                   else
                   begin
