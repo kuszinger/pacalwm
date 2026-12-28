@@ -68,7 +68,6 @@ var
   wmNameStr: string;
 
 procedure HandleSIGUSR1(sig: cint); cdecl;
-// Deferred reload flag set on SIGUSR1 (sent by pacalcfg after saving ~/.pacal.conf).
 begin
   ReloadRequested := True;
 end;
@@ -279,7 +278,6 @@ begin
 
   fpSignal(SIGUSR1, @HandleSIGUSR1);
 
-  // Main X11 event loop (processes SIGUSR1 reloads, X11 events, and 1s top-bar clock ticks)
   LastTick := Now;
   while True do
   begin
@@ -951,8 +949,7 @@ begin
     if (Now - LastTick) * 86400 >= 2.0 then
     begin
       RedrawTopBar;
-      // Main X11 event loop (processes SIGUSR1 reloads, X11 events, and 1s top-bar clock ticks)
-  LastTick := Now;
+      LastTick := Now;
     end;
     if ShuttingDown then
     begin
