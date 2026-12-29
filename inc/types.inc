@@ -44,7 +44,7 @@ type
     Name: string;
   end;
 
-  TMenuAction = (maExec, maSubmenu, maTile, maCascade, maMinimizeAll, maRestoreAll, maMoveBar, maTerm, maCloseWin, maNextWin, maSettings, maReloadConfig, maHelpUrl, maAbout, maExit, maFocusWin, maLockScreen, maSep, maNoop);
+  TMenuAction = (maExec, maSubmenu, maTile, maCascade, maMinimizeAll, maRestoreAll, maMoveBar, maTerm, maCloseWin, maNextWin, maSettings, maReloadConfig, maHelpUrl, maShortcuts, maAbout, maExit, maFocusWin, maLockScreen, maSep, maNoop);
 
   TMenuItem = record
     LabelStr: string;
@@ -189,6 +189,7 @@ procedure DoTile; forward;
 procedure LockScreen; forward;
 procedure ShutdownWM; forward;
 procedure ShowAboutDialog; forward;
+procedure ShowShortcutsDialog; forward;
 
 procedure SetFullscreen(idx: Integer; enable: Boolean); forward;
 procedure DetectMonitors; forward;

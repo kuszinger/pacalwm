@@ -646,11 +646,13 @@ begin
   CloseMenus;
   ActiveMenuTag := 3;
   MainMenu.RowH := 22;
-  SetLength(MainMenu.Items, 3);
-  MainMenu.Items[0].LabelStr := 'Help...';   MainMenu.Items[0].ShortcutStr := ''; MainMenu.Items[0].Action := maHelpUrl;
-  MainMenu.Items[1].LabelStr := '------------';                                    MainMenu.Items[1].Action := maSep;
-  MainMenu.Items[2].LabelStr := 'About...';  MainMenu.Items[2].ShortcutStr := ''; MainMenu.Items[2].Action := maAbout;
+  SetLength(MainMenu.Items, 4);
+  MainMenu.Items[0].LabelStr := 'Help...';               MainMenu.Items[0].ShortcutStr := ''; MainMenu.Items[0].Action := maHelpUrl;
+  MainMenu.Items[1].LabelStr := 'Keyboard shortcuts...'; MainMenu.Items[1].ShortcutStr := ''; MainMenu.Items[1].Action := maShortcuts;
+  MainMenu.Items[2].LabelStr := '------------';                                                MainMenu.Items[2].Action := maSep;
+  MainMenu.Items[3].LabelStr := 'About...';              MainMenu.Items[3].ShortcutStr := ''; MainMenu.Items[3].Action := maAbout;
   AssignUniqueHotkeys(MainMenu.Items);
+  MainMenu.Items[1].HotkeyPos := 1; // [K]eyboard shortcuts...
 
   maxLen := 12;
   for i := 0 to High(MainMenu.Items) do
@@ -810,6 +812,11 @@ begin
       begin
         CloseMenus;
         SpawnCmd('xdg-open https://github.com/kuszinger/pacalwm');
+      end;
+    maShortcuts:
+      begin
+        CloseMenus;
+        ShowShortcutsDialog;
       end;
     maAbout:
       begin

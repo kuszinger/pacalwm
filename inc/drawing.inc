@@ -333,6 +333,23 @@ begin
            'xterm -geometry 92x34 -title "About Pacal WM" -e "' + aboutBin + '"');
 end;
 
+procedure ShowShortcutsDialog;
+// Launches pacalabout --shortcuts inside a 92x34 terminal to display grouped keyboard shortcuts.
+var
+  aboutBin: string;
+begin
+  if FileExists('/usr/bin/pacalabout') then
+    aboutBin := '/usr/bin/pacalabout'
+  else if FileExists(ExtractFilePath(ParamStr(0)) + 'pacalabout') then
+    aboutBin := ExtractFilePath(ParamStr(0)) + 'pacalabout'
+  else
+    aboutBin := 'pacalabout';
+
+  SpawnCmd('alacritty --title "Pacal WM Shortcuts" -o window.dimensions.columns=92 -o window.dimensions.lines=34 -e "' + aboutBin + ' --shortcuts" 2>/dev/null || ' +
+           'uxterm -geometry 92x34 -title "Pacal WM Shortcuts" -e "' + aboutBin + ' --shortcuts" 2>/dev/null || ' +
+           'xterm -geometry 92x34 -title "Pacal WM Shortcuts" -e "' + aboutBin + ' --shortcuts"');
+end;
+
 function Ansi16ToVga(idx: Integer): culong;
 begin
   case idx of

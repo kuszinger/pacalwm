@@ -356,7 +356,8 @@ begin
                     end;
                 if ((not hasSizeHint) or isTiny) and (not hasSibling) and
                    (not IsDialogOrUtility(Ev.xmaprequest.window)) and
-                   (Frames[idx].Title <> 'About Pacal WM') then
+                   (Frames[idx].Title <> 'About Pacal WM') and
+                   (Frames[idx].Title <> 'Pacal WM Shortcuts') then
                 begin
                   availH := (M.Y + M.H) - topY;
                   minFW := ((M.W * 3 div 5) div CharW) * CharW;
@@ -378,6 +379,7 @@ begin
 
                 splitUsed := False;
                 if (PendingSplitMode <> psNone) and (Frames[idx].Title <> 'About Pacal WM') and
+                   (Frames[idx].Title <> 'Pacal WM Shortcuts') and
                    (not Frames[idx].AlwaysOnTop) then
                 begin
                   tIdx := FindByClient(PendingSplitClient);
@@ -425,7 +427,7 @@ begin
                   if maxX < M.X + 20 then maxX := M.X + 20;
                   if maxY < topY + 6 then maxY := topY + 6;
 
-                  if Frames[idx].Title = 'About Pacal WM' then
+                  if (Frames[idx].Title = 'About Pacal WM') or (Frames[idx].Title = 'Pacal WM Shortcuts') then
                   begin
                     nx := M.X + (M.W - fw) div 2;
                     ny := topY + ((M.Y + M.H - topY) - fh) div 2;
