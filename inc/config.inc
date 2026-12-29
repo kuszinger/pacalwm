@@ -37,6 +37,7 @@ var
   i, p, cw, ch: Integer;
 begin
   Path := GetEnvironmentVariable('HOME') + '/.pacal.conf';
+  for i := 1 to 9 do DesktopNames[i] := '';
   if not FileExists(Path) then
   begin
     SL := TStringList.Create;
@@ -100,7 +101,7 @@ begin
       begin
         NumDesktops := StrToIntDef(V, 4);
         if NumDesktops < 1 then NumDesktops := 1;
-        if NumDesktops > 8 then NumDesktops := 8;
+        if NumDesktops > 9 then NumDesktops := 9;
       end
       else if K = 'windlaunch' then
       begin
@@ -121,7 +122,9 @@ begin
       begin
         if (V = 'mono') or (V = 'vga') or (V = 'truecolor') then
           BgArtMode := V;
-      end;
+      end
+      else if (Length(K) = 8) and (Copy(K, 1, 7) = 'desktop') and (K[8] in ['1'..'9']) then
+        DesktopNames[Ord(K[8]) - Ord('0')] := Copy(RawV, 1, 12);
     end;
   finally
     SL.Free;
@@ -137,6 +140,7 @@ var
   found: Boolean;
 begin
   Path := GetEnvironmentVariable('HOME') + '/.pacal.conf';
+  for i := 1 to 9 do DesktopNames[i] := '';
   SL := TStringList.Create;
   try
     if FileExists(Path) then

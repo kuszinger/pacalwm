@@ -239,7 +239,7 @@ begin
     XSetInputFocus(Dpy, Frames[idx].Client, RevertToPointerRoot, CurrentTime);
     RedrawFrame(idx);
     UpdateMRU(Frames[idx].Client);
-    if (Frames[idx].Desktop >= 1) and (Frames[idx].Desktop <= 8) then
+    if (Frames[idx].Desktop >= 1) and (Frames[idx].Desktop <= 9) then
       DesktopLastFocused[Frames[idx].Desktop] := Frames[idx].Client;
     if not Frames[idx].Fullscreen then
       RaiseAlwaysOnTop;
@@ -824,7 +824,7 @@ procedure DoTile;
 // Toggles between tiled layout and restored original geometry when invoked consecutively.
 var
   targets: array of Integer;
-  i, j, count, topY, availH, halfW, halfH, mIdx: Integer;
+  i, j, count, topY, availH, halfW, halfH, thirdW, quarterW, mIdx: Integer;
   found, allRestorable: Boolean;
   attr: TXWindowAttributes;
   M: TMonitor;
@@ -851,11 +851,11 @@ begin
       begin
         SetLength(targets, Length(targets) + 1);
         targets[High(targets)] := j;
-        if Length(targets) = 4 then Break;
+        if Length(targets) = 8 then Break;
       end;
     end;
   end;
-  if Length(targets) < 4 then
+  if Length(targets) < 8 then
   begin
     for i := High(Frames) downto 0 do
     begin
@@ -871,7 +871,7 @@ begin
         begin
           SetLength(targets, Length(targets) + 1);
           targets[High(targets)] := i;
-          if Length(targets) = 4 then Break;
+          if Length(targets) = 8 then Break;
         end;
       end;
     end;
@@ -919,6 +919,8 @@ begin
 
   halfW := M.W div 2;
   halfH := availH div 2;
+  thirdW := M.W div 3;
+  quarterW := M.W div 4;
 
   case count of
     1:
@@ -973,6 +975,104 @@ begin
         XMoveWindow(Dpy, Frames[targets[3]].FrameWin, M.X + halfW, topY + halfH);
         XMoveWindow(Dpy, Frames[targets[3]].ShadowWin, M.X + halfW + CharW, topY + halfH + CharH);
         ResizeFrame(targets[3], M.W - halfW, availH - halfH);
+        FocusFrame(targets[0]);
+      end;
+    5:
+      begin
+        for i := 0 to 4 do Frames[targets[i]].Maximized := False;
+        XMoveWindow(Dpy, Frames[targets[0]].FrameWin, M.X, topY);
+        XMoveWindow(Dpy, Frames[targets[0]].ShadowWin, M.X + CharW, topY + CharH);
+        ResizeFrame(targets[0], thirdW, halfH);
+        XMoveWindow(Dpy, Frames[targets[1]].FrameWin, M.X + thirdW, topY);
+        XMoveWindow(Dpy, Frames[targets[1]].ShadowWin, M.X + thirdW + CharW, topY + CharH);
+        ResizeFrame(targets[1], thirdW, halfH);
+        XMoveWindow(Dpy, Frames[targets[2]].FrameWin, M.X + thirdW * 2, topY);
+        XMoveWindow(Dpy, Frames[targets[2]].ShadowWin, M.X + thirdW * 2 + CharW, topY + CharH);
+        ResizeFrame(targets[2], M.W - thirdW * 2, halfH);
+        XMoveWindow(Dpy, Frames[targets[3]].FrameWin, M.X, topY + halfH);
+        XMoveWindow(Dpy, Frames[targets[3]].ShadowWin, M.X + CharW, topY + halfH + CharH);
+        ResizeFrame(targets[3], halfW, availH - halfH);
+        XMoveWindow(Dpy, Frames[targets[4]].FrameWin, M.X + halfW, topY + halfH);
+        XMoveWindow(Dpy, Frames[targets[4]].ShadowWin, M.X + halfW + CharW, topY + halfH + CharH);
+        ResizeFrame(targets[4], M.W - halfW, availH - halfH);
+        FocusFrame(targets[0]);
+      end;
+    6:
+      begin
+        for i := 0 to 5 do Frames[targets[i]].Maximized := False;
+        XMoveWindow(Dpy, Frames[targets[0]].FrameWin, M.X, topY);
+        XMoveWindow(Dpy, Frames[targets[0]].ShadowWin, M.X + CharW, topY + CharH);
+        ResizeFrame(targets[0], thirdW, halfH);
+        XMoveWindow(Dpy, Frames[targets[1]].FrameWin, M.X + thirdW, topY);
+        XMoveWindow(Dpy, Frames[targets[1]].ShadowWin, M.X + thirdW + CharW, topY + CharH);
+        ResizeFrame(targets[1], thirdW, halfH);
+        XMoveWindow(Dpy, Frames[targets[2]].FrameWin, M.X + thirdW * 2, topY);
+        XMoveWindow(Dpy, Frames[targets[2]].ShadowWin, M.X + thirdW * 2 + CharW, topY + CharH);
+        ResizeFrame(targets[2], M.W - thirdW * 2, halfH);
+        XMoveWindow(Dpy, Frames[targets[3]].FrameWin, M.X, topY + halfH);
+        XMoveWindow(Dpy, Frames[targets[3]].ShadowWin, M.X + CharW, topY + halfH + CharH);
+        ResizeFrame(targets[3], thirdW, availH - halfH);
+        XMoveWindow(Dpy, Frames[targets[4]].FrameWin, M.X + thirdW, topY + halfH);
+        XMoveWindow(Dpy, Frames[targets[4]].ShadowWin, M.X + thirdW + CharW, topY + halfH + CharH);
+        ResizeFrame(targets[4], thirdW, availH - halfH);
+        XMoveWindow(Dpy, Frames[targets[5]].FrameWin, M.X + thirdW * 2, topY + halfH);
+        XMoveWindow(Dpy, Frames[targets[5]].ShadowWin, M.X + thirdW * 2 + CharW, topY + halfH + CharH);
+        ResizeFrame(targets[5], M.W - thirdW * 2, availH - halfH);
+        FocusFrame(targets[0]);
+      end;
+    7:
+      begin
+        for i := 0 to 6 do Frames[targets[i]].Maximized := False;
+        XMoveWindow(Dpy, Frames[targets[0]].FrameWin, M.X, topY);
+        XMoveWindow(Dpy, Frames[targets[0]].ShadowWin, M.X + CharW, topY + CharH);
+        ResizeFrame(targets[0], quarterW, halfH);
+        XMoveWindow(Dpy, Frames[targets[1]].FrameWin, M.X + quarterW, topY);
+        XMoveWindow(Dpy, Frames[targets[1]].ShadowWin, M.X + quarterW + CharW, topY + CharH);
+        ResizeFrame(targets[1], quarterW, halfH);
+        XMoveWindow(Dpy, Frames[targets[2]].FrameWin, M.X + quarterW * 2, topY);
+        XMoveWindow(Dpy, Frames[targets[2]].ShadowWin, M.X + quarterW * 2 + CharW, topY + CharH);
+        ResizeFrame(targets[2], quarterW, halfH);
+        XMoveWindow(Dpy, Frames[targets[3]].FrameWin, M.X + quarterW * 3, topY);
+        XMoveWindow(Dpy, Frames[targets[3]].ShadowWin, M.X + quarterW * 3 + CharW, topY + CharH);
+        ResizeFrame(targets[3], M.W - quarterW * 3, halfH);
+        XMoveWindow(Dpy, Frames[targets[4]].FrameWin, M.X, topY + halfH);
+        XMoveWindow(Dpy, Frames[targets[4]].ShadowWin, M.X + CharW, topY + halfH + CharH);
+        ResizeFrame(targets[4], thirdW, availH - halfH);
+        XMoveWindow(Dpy, Frames[targets[5]].FrameWin, M.X + thirdW, topY + halfH);
+        XMoveWindow(Dpy, Frames[targets[5]].ShadowWin, M.X + thirdW + CharW, topY + halfH + CharH);
+        ResizeFrame(targets[5], thirdW, availH - halfH);
+        XMoveWindow(Dpy, Frames[targets[6]].FrameWin, M.X + thirdW * 2, topY + halfH);
+        XMoveWindow(Dpy, Frames[targets[6]].ShadowWin, M.X + thirdW * 2 + CharW, topY + halfH + CharH);
+        ResizeFrame(targets[6], M.W - thirdW * 2, availH - halfH);
+        FocusFrame(targets[0]);
+      end;
+    8:
+      begin
+        for i := 0 to 7 do Frames[targets[i]].Maximized := False;
+        XMoveWindow(Dpy, Frames[targets[0]].FrameWin, M.X, topY);
+        XMoveWindow(Dpy, Frames[targets[0]].ShadowWin, M.X + CharW, topY + CharH);
+        ResizeFrame(targets[0], quarterW, halfH);
+        XMoveWindow(Dpy, Frames[targets[1]].FrameWin, M.X + quarterW, topY);
+        XMoveWindow(Dpy, Frames[targets[1]].ShadowWin, M.X + quarterW + CharW, topY + CharH);
+        ResizeFrame(targets[1], quarterW, halfH);
+        XMoveWindow(Dpy, Frames[targets[2]].FrameWin, M.X + quarterW * 2, topY);
+        XMoveWindow(Dpy, Frames[targets[2]].ShadowWin, M.X + quarterW * 2 + CharW, topY + CharH);
+        ResizeFrame(targets[2], quarterW, halfH);
+        XMoveWindow(Dpy, Frames[targets[3]].FrameWin, M.X + quarterW * 3, topY);
+        XMoveWindow(Dpy, Frames[targets[3]].ShadowWin, M.X + quarterW * 3 + CharW, topY + CharH);
+        ResizeFrame(targets[3], M.W - quarterW * 3, halfH);
+        XMoveWindow(Dpy, Frames[targets[4]].FrameWin, M.X, topY + halfH);
+        XMoveWindow(Dpy, Frames[targets[4]].ShadowWin, M.X + CharW, topY + halfH + CharH);
+        ResizeFrame(targets[4], quarterW, availH - halfH);
+        XMoveWindow(Dpy, Frames[targets[5]].FrameWin, M.X + quarterW, topY + halfH);
+        XMoveWindow(Dpy, Frames[targets[5]].ShadowWin, M.X + quarterW + CharW, topY + halfH + CharH);
+        ResizeFrame(targets[5], quarterW, availH - halfH);
+        XMoveWindow(Dpy, Frames[targets[6]].FrameWin, M.X + quarterW * 2, topY + halfH);
+        XMoveWindow(Dpy, Frames[targets[6]].ShadowWin, M.X + quarterW * 2 + CharW, topY + halfH + CharH);
+        ResizeFrame(targets[6], quarterW, availH - halfH);
+        XMoveWindow(Dpy, Frames[targets[7]].FrameWin, M.X + quarterW * 3, topY + halfH);
+        XMoveWindow(Dpy, Frames[targets[7]].ShadowWin, M.X + quarterW * 3 + CharW, topY + halfH + CharH);
+        ResizeFrame(targets[7], M.W - quarterW * 3, availH - halfH);
         FocusFrame(targets[0]);
       end;
   end;

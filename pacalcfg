@@ -88,6 +88,7 @@ desktops="4"
 windlaunch="pacal"
 bgmode="vga"
 bgart="none"
+desktop_names=("" "" "" "" "" "" "" "" "" "")
 
 EXTRA_LINES=()
 
@@ -113,6 +114,8 @@ load_config() {
         windlaunch)  windlaunch="$val" ;;
         bgmode)      bgmode="$val" ;;
         bgart)       bgart="$val" ;;
+        desktop[1-9])
+          desktop_names[${key#desktop}]="$val" ;;
         *)           EXTRA_LINES+=("${key}=${val}") ;;
       esac
     fi
@@ -132,6 +135,11 @@ save_config() {
     echo "windlaunch=${windlaunch}"
     echo "bgmode=${bgmode}"
     echo "bgart=${bgart}"
+    for i in 1 2 3 4 5 6 7 8 9; do
+      if [[ -n "${desktop_names[$i]}" ]]; then
+        echo "desktop${i}=${desktop_names[$i]}"
+      fi
+    done
     if (( ${#EXTRA_LINES[@]} > 0 )); then
       for extra in "${EXTRA_LINES[@]}"; do
         echo "$extra"
@@ -152,6 +160,7 @@ reset_defaults() {
   windlaunch="pacal"
   bgmode="vga"
   bgart="none"
+  desktop_names=("" "" "" "" "" "" "" "" "" "")
 }
 
 ui_menu() {
@@ -186,6 +195,50 @@ ui_info() {
     whiptail) whiptail --title " $title " --msgbox "$msg" 8 48 ;;
     kdialog) kdialog --title "$title" --msgbox "$msg" 2>/dev/null ;;
   esac
+}
+
+ui_input() {
+  local title="$1"
+  local prompt="$2"
+  local default_val="$3"
+  case "$UI_BACKEND" in
+    zenity)
+      zenity --entry --title="$title" --text="$prompt" \
+        --entry-text="$default_val" --width=400 2>/dev/null
+      ;;
+    dialog)
+      DIALOGRC="$TMPRC" dialog --stdout --title " $title " \
+        --inputbox "$prompt" 9 56 "$default_val"
+      ;;
+    whiptail)
+      whiptail --title " $title " --inputbox "$prompt" 9 56 "$default_val" 3>&1 1>&2 2>&3
+      ;;
+    kdialog)
+      kdialog --title "$title" --inputbox "$prompt" "$default_val" 2>/dev/null
+      ;;
+  esac
+}
+
+pick_desktop_names() {
+  local sel i args val new_val
+  while true; do
+    args=()
+    for i in 1 2 3 4 5 6 7 8 9; do
+      val="${desktop_names[$i]}"
+      [[ -z "$val" ]] && val="(none)"
+      args+=("$i" "$val")
+    done
+    args+=("BACK" "Back to Main Menu")
+    sel=$(ui_menu "Desktop Names (1..9)" "Select desktop to rename (empty = number only):" "${args[@]}") || break
+    case "$sel" in
+      BACK|"") break ;;
+      [1-9])
+        new_val=$(ui_input "Desktop $sel Name" "Enter name for desktop $sel (max 12 chars, empty to clear):" "${desktop_names[$sel]}") || continue
+        desktop_names[$sel]="${new_val:0:12}"
+        save_config
+        ;;
+    esac
+  done
 }
 
 pick_from_list() {
@@ -264,8 +317,9 @@ while true; do
     "framecolor"  "$framecolor" \
     "tilecolor"   "$tilecolor" \
     "charsize"    "$charsize" \
-    "desktops"    "$desktops" \
-    "windlaunch"  "$windlaunch" \
+    "desktops"     "$desktops" \
+    "desktopnames" "Edit names (1..9)..." \
+    "windlaunch"   "$windlaunch" \
     "bgmode"      "$bgmode" \
     "bgart"       "$bgart" \
     "DEFAULTS"    "Reset to Defaults" \
@@ -286,6 +340,8 @@ while true; do
       v=$(pick_from_list "Cell Size (charsize)" "Choose character cell size:" "$charsize" 10x22 8x16 9x15 8x14 6x13) && [[ -n "$v" ]] && charsize="$v" && save_config ;;
     desktops)
       v=$(pick_from_list "Virtual Desktops (desktops)" "Choose number of desktops:" "$desktops" 1 2 3 4 5 6 7 8 9) && [[ -n "$v" ]] && desktops="$v" && save_config ;;
+    desktopnames)
+      pick_desktop_names ;;
     windlaunch)
       v=$(pick_from_list "Win+D Launcher (windlaunch)" "Choose Win+D launcher:" "$windlaunch" pacal rofi) && [[ -n "$v" ]] && windlaunch="$v" && save_config ;;
     bgmode)

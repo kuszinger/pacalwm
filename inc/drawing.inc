@@ -161,7 +161,8 @@ procedure RedrawTopBar;
 // Inverts the active menu button when open to reflect Turbo Vision menu bar styling.
 var
   memOut, netStr, batStr, infoStr, volBar: string;
-  i, textW, curTrayX, iconSz, trayTotalW, barW: Integer;
+  i, textW, curTrayX, iconSz, trayTotalW, barW, curX, btnW: Integer;
+  lbl: string;
 begin
   barW := ScrW;
   if Length(Monitors) > 0 then
@@ -265,39 +266,49 @@ begin
   NetX := VolEnd + 18;
   NetEnd := NetX + 80;
 
-  // Workspace buttons [1] [2] ...
+  // Workspace buttons [1] [2] ... (dynamic width when desktop names are set)
   DskX := 202;
+  curX := DskX;
   for i := 1 to NumDesktops do
   begin
+    if DesktopNames[i] <> '' then
+      lbl := IntToStr(i) + ':' + DesktopNames[i]
+    else
+      lbl := IntToStr(i);
+    btnW := (Length(lbl) + 2) * FontW + 4;
+    DskBtnX[i] := curX;
+    DskBtnEnd[i] := curX + btnW;
     if i = CurrentDesktop then
     begin
       XSetForeground(Dpy, MenuGC, VGA_BLUE);
-      XFillRectangle(Dpy, TopBarWin, MenuGC, DskX + (i - 1) * 36, 2, 32, CharH - 4);
+      XFillRectangle(Dpy, TopBarWin, MenuGC, curX, 2, btnW, CharH - 4);
       XSetForeground(Dpy, MenuGC, VGA_YELLOW);
-      DrawTextStr(TopBarWin, MenuGC, DskX + (i - 1) * 36 + 2, TextBaseY, '[' + IntToStr(i) + ']');
+      DrawTextStr(TopBarWin, MenuGC, curX + 2, TextBaseY, '[' + lbl + ']');
     end
     else if DesktopUrgent[i] then
     begin
       if UrgentBlinkOn then
       begin
         XSetForeground(Dpy, MenuGC, VGA_RED);
-        XFillRectangle(Dpy, TopBarWin, MenuGC, DskX + (i - 1) * 36, 2, 32, CharH - 4);
+        XFillRectangle(Dpy, TopBarWin, MenuGC, curX, 2, btnW, CharH - 4);
         XSetForeground(Dpy, MenuGC, VGA_YELLOW);
-        DrawTextStr(TopBarWin, MenuGC, DskX + (i - 1) * 36 + 2, TextBaseY, '[' + IntToStr(i) + ']');
+        DrawTextStr(TopBarWin, MenuGC, curX + 2, TextBaseY, '[' + lbl + ']');
       end
       else
       begin
         XSetForeground(Dpy, MenuGC, VGA_RED);
-        DrawTextStr(TopBarWin, MenuGC, DskX + (i - 1) * 36 + 2, TextBaseY, ' ' + IntToStr(i) + ' ');
+        DrawTextStr(TopBarWin, MenuGC, curX + 2, TextBaseY, ' ' + lbl + ' ');
       end;
     end
     else
     begin
       XSetForeground(Dpy, MenuGC, VGA_DARK_GRAY);
-      DrawTextStr(TopBarWin, MenuGC, DskX + (i - 1) * 36 + 2, TextBaseY, ' ' + IntToStr(i) + ' ');
+      DrawTextStr(TopBarWin, MenuGC, curX + 2, TextBaseY, ' ' + lbl + ' ');
     end;
+    curX := curX + btnW + 4;
   end;
-  DskEnd := DskX + NumDesktops * 36;
+  DskEnd := curX;
+  if InfoX < DskEnd + 8 then InfoX := DskEnd + 8;
 
   // Inverted [H] / [V] badge when a split is armed
   if PendingSplitMode <> psNone then

@@ -134,9 +134,12 @@ var
   LastSplitClient: TWindow = 0;
   LastSplitTime: TDateTime = 0;
   LastMinAll: array of TWindow;
-  DesktopLastFocused: array[1..8] of TWindow;
-  DesktopUrgent: array[1..8] of Boolean;
+  DesktopLastFocused: array[1..9] of TWindow;
+  DesktopUrgent: array[1..9] of Boolean;
   UrgentBlinkOn: Boolean = True;
+  DesktopNames: array[1..9] of string;
+  DskBtnX: array[1..9] of Integer;
+  DskBtnEnd: array[1..9] of Integer;
 
   DragMode: Integer = 0; // 0=none, 1=move, 2=resize
   DragIdx: Integer = -1;

@@ -689,7 +689,14 @@ begin
                 else if (Ev.xbutton.x >= 66) and (Ev.xbutton.x < 138) then OpenWindowMenu(Monitors[GetBarMonIdx].X + 68, Monitors[GetBarMonIdx].Y + CharH)
                 else if (Ev.xbutton.x >= 138) and (Ev.xbutton.x < 196) then OpenHelpMenu(Monitors[GetBarMonIdx].X + 140, Monitors[GetBarMonIdx].Y + CharH)
                 else if (Ev.xbutton.x >= DskX) and (Ev.xbutton.x < DskEnd) then
-                  SwitchDesktop(1 + (Ev.xbutton.x - DskX) div 36)
+                begin
+                  for i := 1 to NumDesktops do
+                    if (Ev.xbutton.x >= DskBtnX[i]) and (Ev.xbutton.x < DskBtnEnd[i]) then
+                    begin
+                      SwitchDesktop(i);
+                      Break;
+                    end;
+                end
                 else if (Ev.xbutton.x >= NetX) and (Ev.xbutton.x <= NetEnd) then OpenNetMenu;
               end
             else if SubMenuOpen and (Ev.xbutton.window = SubMenu.Win) then
