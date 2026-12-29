@@ -1248,11 +1248,9 @@ begin
     end;
   end;
 
-  // Snap to character grid without overlapping neighbors
-  newL := M.X + ((newL - M.X + CharW - 1) div CharW) * CharW;
-  newT := topY + ((newT - topY + CharH - 1) div CharH) * CharH;
-  newW := ((newR - newL) div CharW) * CharW;
-  newH := ((newB - newT) div CharH) * CharH;
+  // Touch neighboring frames and monitor edges with 0 px gap
+  newW := newR - newL;
+  newH := newB - newT;
   if newW < 120 then newW := 120;
   if newH < 80 then newH := 80;
 

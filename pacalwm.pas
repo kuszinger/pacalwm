@@ -55,7 +55,7 @@ var
   mIdx, topY: Integer;
   sizeHints: TXSizeHints;
   hintsSupplied: clong;
-  hasSizeHint, isTiny, hasSibling: Boolean;
+  hasSizeHint, isTiny, hasSibling, gotHints, hasFixedSize, anyUrgent: Boolean;
   minFW, minFH, minNW, minNH, availH, k: Integer;
   winPid: LongInt;
   ReloadRequested: Boolean = False;
@@ -347,8 +347,12 @@ begin
                 // (at least 3/5 of monitor width and 3/4 of available height, char-aligned)
                 nw := attr.width;
                 nh := attr.height;
-                hasSizeHint := (XGetWMNormalHints(Dpy, Ev.xmaprequest.window, @sizeHints, @hintsSupplied) <> 0) and
-                               ((sizeHints.flags and (PSize or USSize)) <> 0);
+                gotHints := XGetWMNormalHints(Dpy, Ev.xmaprequest.window, @sizeHints, @hintsSupplied) <> 0;
+                hasSizeHint := gotHints and ((sizeHints.flags and (PSize or USSize)) <> 0);
+                hasFixedSize := gotHints and ((sizeHints.flags and PMinSize) <> 0) and
+                                ((sizeHints.flags and PMaxSize) <> 0) and
+                                (sizeHints.min_width = sizeHints.max_width) and
+                                (sizeHints.min_height = sizeHints.max_height);
                 isTiny := (nw < CharW * 20) or (nh < CharH * 10);
                 hasSibling := False;
                 winPid := GetWindowPID(Ev.xmaprequest.window);
@@ -359,7 +363,7 @@ begin
                       hasSibling := True;
                       Break;
                     end;
-                if ((not hasSizeHint) or isTiny) and (not hasSibling) and
+                if ((not hasSizeHint) or isTiny) and (not hasFixedSize) and (not hasSibling) and
                    (not IsDialogOrUtility(Ev.xmaprequest.window)) and
                    (Frames[idx].Title <> 'About Pacal WM') and
                    (Frames[idx].Title <> 'Pacal WM Shortcuts') then
@@ -1008,7 +1012,11 @@ begin
           end;
       end;
     end;
-    if (Now - LastTick) * 86400 >= 1.0 then
+    anyUrgent := False;
+    for i := 1 to NumDesktops do
+      if DesktopUrgent[i] then begin anyUrgent := True; Break; end;
+    if (anyUrgent and ((Now - LastTick) * 86400 >= 1.0)) or
+       ((not anyUrgent) and ((Now - LastTick) * 86400 >= 2.0)) then
     begin
       UrgentBlinkOn := not UrgentBlinkOn;
       RedrawTopBar;

@@ -115,18 +115,21 @@ var
   bw, bh, i, ry, hkP, sx, availW, maxChars: Integer;
   txtPre, txtHk, txtPost, itemLabel: string;
   fgCol, hkCol, scCol: culong;
+  buf: TPixmap;
 begin
+  if m.Win = 0 then Exit;
+  buf := XCreatePixmap(Dpy, m.Win, m.W, m.H, DefaultDepth(Dpy, ScreenNum));
   bw := m.W - 6;
   bh := m.H - 6;
   XSetForeground(Dpy, MenuGC, VGA_DARK_GRAY);
-  XFillRectangle(Dpy, m.Win, MenuGC, 6, bh, bw, 6);
-  XFillRectangle(Dpy, m.Win, MenuGC, bw, 6, 6, bh);
+  XFillRectangle(Dpy, buf, MenuGC, 6, bh, bw, 6);
+  XFillRectangle(Dpy, buf, MenuGC, bw, 6, 6, bh);
 
   XSetForeground(Dpy, MenuGC, VGA_BLUE);
-  XFillRectangle(Dpy, m.Win, MenuGC, 0, 0, bw, bh);
+  XFillRectangle(Dpy, buf, MenuGC, 0, 0, bw, bh);
   XSetForeground(Dpy, MenuGC, VGA_WHITE);
-  XDrawRectangle(Dpy, m.Win, MenuGC, 2, 2, bw - 5, bh - 5);
-  XDrawRectangle(Dpy, m.Win, MenuGC, 4, 4, bw - 9, bh - 9);
+  XDrawRectangle(Dpy, buf, MenuGC, 2, 2, bw - 5, bh - 5);
+  XDrawRectangle(Dpy, buf, MenuGC, 4, 4, bw - 9, bh - 9);
 
   for i := 0 to High(m.Items) do
   begin
@@ -141,7 +144,7 @@ begin
     if i = m.Hover then
     begin
       XSetForeground(Dpy, MenuGC, VGA_CYAN);
-      XFillRectangle(Dpy, m.Win, MenuGC, 6, ry, bw - 12, m.RowH);
+      XFillRectangle(Dpy, buf, MenuGC, 6, ry, bw - 12, m.RowH);
       fgCol := VGA_BLACK;
       hkCol := VGA_RED;
       scCol := VGA_DARK_GRAY;
@@ -178,33 +181,35 @@ begin
       txtPost := Copy(itemLabel, hkP + 1, Length(itemLabel));
 
       XSetForeground(Dpy, MenuGC, fgCol);
-      DrawTextStr(m.Win, MenuGC, 10, ry + 16, txtPre);
+      DrawTextStr(buf, MenuGC, 10, ry + 16, txtPre);
 
       XSetForeground(Dpy, MenuGC, hkCol);
-      DrawTextStr(m.Win, MenuGC, 10 + Length(txtPre) * CharW, ry + 16, txtHk);
+      DrawTextStr(buf, MenuGC, 10 + Length(txtPre) * CharW, ry + 16, txtHk);
 
       XSetForeground(Dpy, MenuGC, fgCol);
-      DrawTextStr(m.Win, MenuGC, 10 + (Length(txtPre) + 1) * CharW, ry + 16, txtPost);
+      DrawTextStr(buf, MenuGC, 10 + (Length(txtPre) + 1) * CharW, ry + 16, txtPost);
     end
     else
     begin
       XSetForeground(Dpy, MenuGC, fgCol);
-      DrawTextStr(m.Win, MenuGC, 10, ry + 16, '  ' + itemLabel);
+      DrawTextStr(buf, MenuGC, 10, ry + 16, '  ' + itemLabel);
     end;
 
     if m.Items[i].ShortcutStr <> '' then
     begin
       sx := bw - 14 - Length(m.Items[i].ShortcutStr) * CharW;
       XSetForeground(Dpy, MenuGC, scCol);
-      DrawTextStr(m.Win, MenuGC, sx, ry + 16, m.Items[i].ShortcutStr);
+      DrawTextStr(buf, MenuGC, sx, ry + 16, m.Items[i].ShortcutStr);
     end;
 
     if m.Items[i].Action = maSubmenu then
     begin
       XSetForeground(Dpy, MenuGC, fgCol);
-      DrawTextStr(m.Win, MenuGC, bw - 20, ry + 16, '>');
+      DrawTextStr(buf, MenuGC, bw - 20, ry + 16, '>');
     end;
   end;
+  XCopyArea(Dpy, buf, m.Win, MenuGC, 0, 0, m.W, m.H, 0, 0);
+  XFreePixmap(Dpy, buf);
 end;
 
 procedure OpenSubmenu(x, y: Integer; subIdx: Integer);

@@ -163,13 +163,15 @@ var
   memOut, netStr, batStr, infoStr, volBar: string;
   i, textW, curTrayX, iconSz, trayTotalW, barW, curX, btnW: Integer;
   lbl: string;
+  buf: TPixmap;
 begin
   barW := ScrW;
   if Length(Monitors) > 0 then
     barW := Monitors[GetBarMonIdx].W;
 
+  buf := XCreatePixmap(Dpy, TopBarWin, barW, CharH, DefaultDepth(Dpy, ScreenNum));
   XSetForeground(Dpy, MenuGC, VGA_GRAY);
-  XFillRectangle(Dpy, TopBarWin, MenuGC, 0, 0, barW, CharH);
+  XFillRectangle(Dpy, buf, MenuGC, 0, 0, barW, CharH);
 
   XSetForeground(Dpy, MenuGC, VGA_DARK_GRAY);
   XDrawLine(Dpy, TopBarWin, MenuGC, 0, CharH - 1, barW, CharH - 1);
@@ -178,50 +180,50 @@ begin
   if MenuOpen and (ActiveMenuTag = 1) then
   begin
     XSetForeground(Dpy, MenuGC, VGA_BLUE);
-    XFillRectangle(Dpy, TopBarWin, MenuGC, 6, 2, 58, CharH - 4);
+    XFillRectangle(Dpy, buf, MenuGC, 6, 2, 58, CharH - 4);
     XSetForeground(Dpy, MenuGC, VGA_YELLOW);
-    DrawTextStr(TopBarWin, MenuGC, 12, TextBaseY, 'P');
+    DrawTextStr(buf, MenuGC, 12, TextBaseY, 'P');
     XSetForeground(Dpy, MenuGC, VGA_WHITE);
-    DrawTextStr(TopBarWin, MenuGC, 12 + FontW, TextBaseY, 'acal');
+    DrawTextStr(buf, MenuGC, 12 + FontW, TextBaseY, 'acal');
   end
   else
   begin
     XSetForeground(Dpy, MenuGC, VGA_RED);
-    DrawTextStr(TopBarWin, MenuGC, 12, TextBaseY, 'P');
+    DrawTextStr(buf, MenuGC, 12, TextBaseY, 'P');
     XSetForeground(Dpy, MenuGC, VGA_BLACK);
-    DrawTextStr(TopBarWin, MenuGC, 12 + FontW, TextBaseY, 'acal');
+    DrawTextStr(buf, MenuGC, 12 + FontW, TextBaseY, 'acal');
   end;
 
   // WINDOW menu trigger (W in Red, indow in Black)
   if MenuOpen and (ActiveMenuTag = 2) then
   begin
     XSetForeground(Dpy, MenuGC, VGA_BLUE);
-    XFillRectangle(Dpy, TopBarWin, MenuGC, 68, 2, 68, CharH - 4);
+    XFillRectangle(Dpy, buf, MenuGC, 68, 2, 68, CharH - 4);
     XSetForeground(Dpy, MenuGC, VGA_YELLOW);
-    DrawTextStr(TopBarWin, MenuGC, 74, TextBaseY, 'W');
+    DrawTextStr(buf, MenuGC, 74, TextBaseY, 'W');
     XSetForeground(Dpy, MenuGC, VGA_WHITE);
-    DrawTextStr(TopBarWin, MenuGC, 74 + FontW, TextBaseY, 'indow');
+    DrawTextStr(buf, MenuGC, 74 + FontW, TextBaseY, 'indow');
   end
   else
   begin
     XSetForeground(Dpy, MenuGC, VGA_RED);
-    DrawTextStr(TopBarWin, MenuGC, 74, TextBaseY, 'W');
+    DrawTextStr(buf, MenuGC, 74, TextBaseY, 'W');
     XSetForeground(Dpy, MenuGC, VGA_BLACK);
-    DrawTextStr(TopBarWin, MenuGC, 74 + FontW, TextBaseY, 'indow');
+    DrawTextStr(buf, MenuGC, 74 + FontW, TextBaseY, 'indow');
   end;
 
   // HELP menu trigger (no global hotkey)
   if MenuOpen and (ActiveMenuTag = 3) then
   begin
     XSetForeground(Dpy, MenuGC, VGA_BLUE);
-    XFillRectangle(Dpy, TopBarWin, MenuGC, 140, 2, 50, CharH - 4);
+    XFillRectangle(Dpy, buf, MenuGC, 140, 2, 50, CharH - 4);
     XSetForeground(Dpy, MenuGC, VGA_WHITE);
-    DrawTextStr(TopBarWin, MenuGC, 146, TextBaseY, 'Help');
+    DrawTextStr(buf, MenuGC, 146, TextBaseY, 'Help');
   end
   else
   begin
     XSetForeground(Dpy, MenuGC, VGA_BLACK);
-    DrawTextStr(TopBarWin, MenuGC, 146, TextBaseY, 'Help');
+    DrawTextStr(buf, MenuGC, 146, TextBaseY, 'Help');
   end;
 
   // Volume
@@ -281,29 +283,29 @@ begin
     if i = CurrentDesktop then
     begin
       XSetForeground(Dpy, MenuGC, VGA_BLUE);
-      XFillRectangle(Dpy, TopBarWin, MenuGC, curX, 2, btnW, CharH - 4);
+      XFillRectangle(Dpy, buf, MenuGC, curX, 2, btnW, CharH - 4);
       XSetForeground(Dpy, MenuGC, VGA_YELLOW);
-      DrawTextStr(TopBarWin, MenuGC, curX + 2, TextBaseY, '[' + lbl + ']');
+      DrawTextStr(buf, MenuGC, curX + 2, TextBaseY, '[' + lbl + ']');
     end
     else if DesktopUrgent[i] then
     begin
       if UrgentBlinkOn then
       begin
         XSetForeground(Dpy, MenuGC, VGA_RED);
-        XFillRectangle(Dpy, TopBarWin, MenuGC, curX, 2, btnW, CharH - 4);
+        XFillRectangle(Dpy, buf, MenuGC, curX, 2, btnW, CharH - 4);
         XSetForeground(Dpy, MenuGC, VGA_YELLOW);
-        DrawTextStr(TopBarWin, MenuGC, curX + 2, TextBaseY, '[' + lbl + ']');
+        DrawTextStr(buf, MenuGC, curX + 2, TextBaseY, '[' + lbl + ']');
       end
       else
       begin
         XSetForeground(Dpy, MenuGC, VGA_RED);
-        DrawTextStr(TopBarWin, MenuGC, curX + 2, TextBaseY, ' ' + lbl + ' ');
+        DrawTextStr(buf, MenuGC, curX + 2, TextBaseY, ' ' + lbl + ' ');
       end;
     end
     else
     begin
       XSetForeground(Dpy, MenuGC, VGA_DARK_GRAY);
-      DrawTextStr(TopBarWin, MenuGC, curX + 2, TextBaseY, ' ' + lbl + ' ');
+      DrawTextStr(buf, MenuGC, curX + 2, TextBaseY, ' ' + lbl + ' ');
     end;
     curX := curX + btnW + 4;
   end;
@@ -314,16 +316,18 @@ begin
   if PendingSplitMode <> psNone then
   begin
     XSetForeground(Dpy, MenuGC, VGA_BLACK);
-    XFillRectangle(Dpy, TopBarWin, MenuGC, DskEnd + 8, 2, 3 * FontW + 4, CharH - 4);
+    XFillRectangle(Dpy, buf, MenuGC, DskEnd + 8, 2, 3 * FontW + 4, CharH - 4);
     XSetForeground(Dpy, MenuGC, VGA_YELLOW);
     if PendingSplitMode = psHoriz then
-      DrawTextStr(TopBarWin, MenuGC, DskEnd + 10, TextBaseY, '[H]')
+      DrawTextStr(buf, MenuGC, DskEnd + 10, TextBaseY, '[H]')
     else
-      DrawTextStr(TopBarWin, MenuGC, DskEnd + 10, TextBaseY, '[V]');
+      DrawTextStr(buf, MenuGC, DskEnd + 10, TextBaseY, '[V]');
   end;
 
   XSetForeground(Dpy, MenuGC, VGA_BLACK);
-  DrawTextStr(TopBarWin, MenuGC, InfoX, TextBaseY, infoStr);
+  DrawTextStr(buf, MenuGC, InfoX, TextBaseY, infoStr);
+  XCopyArea(Dpy, buf, TopBarWin, MenuGC, 0, 0, barW, CharH, 0, 0);
+  XFreePixmap(Dpy, buf);
 end;
 
 procedure ShowAboutDialog;
