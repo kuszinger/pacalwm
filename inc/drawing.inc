@@ -160,9 +160,8 @@ procedure RedrawTopBar;
 // Draws the top status bar: Pacal and Window menus with red hotkeys, volume meter, network, memory, battery, clock, and system tray.
 // Inverts the active menu button when open to reflect Turbo Vision menu bar styling.
 var
-  volOut, memOut, netStr, batStr, infoStr, volBar: string;
-  pct, steps, i, textW, curTrayX, iconSz, trayTotalW, barW: Integer;
-  sl: TStringList;
+  memOut, netStr, batStr, infoStr, volBar: string;
+  i, textW, curTrayX, iconSz, trayTotalW, barW: Integer;
 begin
   barW := ScrW;
   if Length(Monitors) > 0 then

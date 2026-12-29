@@ -63,7 +63,6 @@ var
   attr: TXWindowAttributes;
   ks: TKeySym;
   supportedAtoms: array[0..3] of TAtom;
-  wmHints: PXWMHints;
   kc: TKeyCode;
   wmCheckAtom, wmNameAtom, utf8Atom: TAtom;
   wmNameStr: string;
