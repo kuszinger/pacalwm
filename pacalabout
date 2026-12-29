@@ -83,9 +83,9 @@ Screenshots & Session:
 EOF
 )
 else
-  TITLE=" About Pacal WM v0.93b "
+  TITLE=" About Pacal WM v0.94b "
   TEXT=$(cat <<EOF
-Pacal WM v0.93b
+Pacal WM v0.94b
 Retro X11 Window Manager in Free Pascal
 Inspired by Borland Turbo Pascal 7.0 / Turbo Vision
 
