@@ -735,7 +735,11 @@ begin
                       begin
                         LastClickTime := 0;
                         LastClickWin := 0;
-                        DragMode := 0;
+                        if DragMode <> 0 then
+            begin
+              DragMode := 0;
+              RestackWindows;
+            end;
                         ToggleMaximize(idx);
                       end
                       else
@@ -822,7 +826,11 @@ begin
                 end;
               end;
             end;
-            DragMode := 0;
+            if DragMode <> 0 then
+            begin
+              DragMode := 0;
+              RestackWindows;
+            end;
           end;
         KeyPress:
           begin

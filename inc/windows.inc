@@ -226,12 +226,12 @@ type
     X, Y, W, H: Integer;
   end;
 var
-  stack, deferredShadows: array of TWindow;
+  stack: array of TWindow;
   normList: array of TRectItem;
   used: array of Boolean;
-  i, j, k, n, mIdx, tolX, tolY: Integer;
+  i, j, k, n, mIdx, tolX, tolY, dx, dy: Integer;
   attr: TXWindowAttributes;
-  overlapsLower: Boolean;
+  touchesRight, touchesBottom: Boolean;
 
   procedure PushWin(var arr: array of TWindow; var len: Integer; w: TWindow);
   begin
@@ -245,15 +245,6 @@ var
     L := Length(stack);
     SetLength(stack, L + 1);
     stack[L] := w;
-  end;
-
-  procedure AddDeferred(w: TWindow);
-  var L: Integer;
-  begin
-    if w = 0 then Exit;
-    L := Length(deferredShadows);
-    SetLength(deferredShadows, L + 1);
-    deferredShadows[L] := w;
   end;
 
   procedure TryAddNorm(idx: Integer);
@@ -275,7 +266,6 @@ var
   end;
 begin
   SetLength(stack, 0);
-  SetLength(deferredShadows, 0);
   SetLength(normList, 0);
   SetLength(used, Length(Frames));
   for i := 0 to High(used) do used[i] := False;
@@ -310,27 +300,27 @@ begin
   for i := 0 to n - 1 do
   begin
     j := normList[i].Idx;
-    AddStack(Frames[j].FrameWin);
-    overlapsLower := False;
-    for k := i + 1 to n - 1 do
+    touchesRight := False;
+    touchesBottom := False;
+    for k := 0 to n - 1 do
     begin
-      if (normList[i].X + tolX < normList[k].X + normList[k].W) and
-         (normList[i].X + normList[i].W > normList[k].X + tolX) and
-         (normList[i].Y + tolY < normList[k].Y + normList[k].H) and
-         (normList[i].Y + normList[i].H > normList[k].Y + tolY) then
-      begin
-        overlapsLower := True;
-        Break;
-      end;
+      if k = i then Continue;
+      if (Abs(normList[k].X - (normList[i].X + normList[i].W)) <= tolX) and
+         (normList[k].Y < normList[i].Y + normList[i].H - tolY) and
+         (normList[k].Y + normList[k].H > normList[i].Y + tolY) then
+        touchesRight := True;
+      if (Abs(normList[k].Y - (normList[i].Y + normList[i].H)) <= tolY) and
+         (normList[k].X < normList[i].X + normList[i].W - tolX) and
+         (normList[k].X + normList[k].W > normList[i].X + tolX) then
+        touchesBottom := True;
     end;
-    if overlapsLower then
-      AddStack(Frames[j].ShadowWin)
-    else
-      AddDeferred(Frames[j].ShadowWin);
+    if touchesRight then dx := 0 else dx := CharW;
+    if touchesBottom then dy := 0 else dy := CharH;
+    if Frames[j].ShadowWin <> 0 then
+      XMoveWindow(Dpy, Frames[j].ShadowWin, normList[i].X + dx, normList[i].Y + dy);
+    AddStack(Frames[j].FrameWin);
+    AddStack(Frames[j].ShadowWin);
   end;
-
-  for i := 0 to High(deferredShadows) do
-    AddStack(deferredShadows[i]);
 
   // Keep minimized desktop tiles below all frames and shadows
   for i := 0 to High(Frames) do
