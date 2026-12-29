@@ -54,7 +54,7 @@ The name is a beloved double entendre:
 |---|---|
 | `Alt + Enter` / `Win + Enter` | Launch default terminal (`alacritty`) |
 | `Alt + F4` / `Win + Shift + Q` | Close active window |
-| `Alt + Tab` | Cycle window focus on active desktop |
+| `Alt + Tab` / `Win + Tab` | Cycle window focus on active desktop |
 | `Win + 1..9` / `Win + Shift + 1..9` | Switch to workspace 1..9 / move window to workspace 1..9 |
 | `Win + D` | Open Applications launcher (`pacal` menu or `rofi`, configurable) |
 | `Win + C` / `Win + E` | **Cascade** / **Tile** windows on active display (press again to restore) |
@@ -133,6 +133,24 @@ bgart=none
 - `bgart`: Path to a PNG/JPG image (or `none` for the classic stippled desktop). Uses `chafa` (recommended for `truecolor`), `img2txt` (`libcaca`), or `jp2a` with per-display caching in `~/.config/pacalwm/`.
 
 You can edit settings visually via **Window → Settings...** and apply them live with **Window → Reload config**.
+
+### Preloaded Backgrounds
+
+Pacal WM includes 10 copyright-free backgrounds installed to `/usr/share/backgrounds/pacalwmbg/`, available directly in **Window → Settings... → `bgart` → Built-in Pacal WM background** (and automatically set as the first-run default in `truecolor` mode when `chafa` is installed):
+
+<p>
+  <img src="backgrounds/pacalwm_bg_abstract-green-jp-2.jpg" width="150" alt="Background 1" />
+  <img src="backgrounds/pacalwm_bg_abstract-warm-dunes-4.jpg" width="150" alt="Background 2" />
+  <img src="backgrounds/pacalwm_bg_bluish-daylight-seashore-4.jpg" width="150" alt="Background 3" />
+  <img src="backgrounds/pacalwm_bg_bluish-daylight-seashore-5.jpg" width="150" alt="Background 4" />
+  <img src="backgrounds/pacalwm_bg_dark-mountain-range-silhouette-2.jpg" width="150" alt="Background 5" />
+  <br/>
+  <img src="backgrounds/pacalwm_bg_lone-ancient-tree-silhouette-3.jpg" width="150" alt="Background 6" />
+  <img src="backgrounds/pacalwm_bg_second-abstract-green-jp-3.jpg" width="150" alt="Background 7" />
+  <img src="backgrounds/pacalwm_bg_space-scene-with-original.jpg" width="150" alt="Background 8" />
+  <img src="backgrounds/pacalwm_bg_thin-line-engineering-technical-6.jpg" width="150" alt="Background 9" />
+  <img src="backgrounds/pacalwm_bg_vast-desert-landscape-1.jpg" width="150" alt="Background 10" />
+</p>
 
 ---
 

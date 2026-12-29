@@ -407,14 +407,22 @@ begin
 end;
 
 procedure RunSyncCmd(const cmd: string);
-// Temporarily restores SIGCHLD to SIG_DFL around fpSystem so WaitProcess can reap
-// the child cleanly instead of spinning on ECHILD while SIG_IGN is active.
+// Runs a shell command synchronously without spinning on ECHILD if SIGCHLD/SA_NOCLDWAIT is set.
+var
+  pid, res: TPid;
+  status: cint;
 begin
-  fpSignal(SIGCHLD, SignalHandler(SIG_DFL));
-  try
-    fpSystem(cmd);
-  finally
-    fpSignal(SIGCHLD, SignalHandler(SIG_IGN));
+  pid := fpFork;
+  if pid = 0 then
+  begin
+    fpExecl('/bin/sh', ['-c', cmd]);
+    fpExit(127);
+  end
+  else if pid > 0 then
+  begin
+    repeat
+      res := fpWaitPid(pid, @status, 0);
+    until (res <> -1) or (fpGetErrno <> ESysEINTR);
   end;
 end;
 

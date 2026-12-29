@@ -262,11 +262,42 @@ pick_from_list() {
 pick_bgart() {
   local choice file_path
   choice=$(ui_menu "BG Art Image (bgart)" "Current: ${bgart}" \
-    "FILE" "Choose PNG/JPG image file..." \
-    "NONE" "Disable background art (none)") || return 0
+    "BUILTIN" "Choose built-in Pacal WM background..." \
+    "FILE"    "Choose custom PNG/JPG image file..." \
+    "NONE"    "Disable background art (none)") || return 0
   case "$choice" in
     NONE)
       bgart="none"
+      ;;
+    BUILTIN)
+      local bg_dir="/usr/share/backgrounds/pacalwmbg"
+      if [[ ! -d "$bg_dir" ]]; then
+        bg_dir="$(cd "$(dirname "$0")" && pwd)/backgrounds"
+      fi
+      if [[ ! -d "$bg_dir" ]]; then
+        ui_info "Built-in Backgrounds" "No built-in backgrounds directory found."
+        return 1
+      fi
+      local args=() f base label
+      shopt -s nullglob
+      for f in "$bg_dir"/*.jpg "$bg_dir"/*.png; do
+        base="$(basename "$f")"
+        if [[ "$f" == "$bgart" ]]; then
+          label="* (current)"
+        else
+          label="${base#pacalwm_bg_}"
+          label="${label%.*}"
+        fi
+        args+=("$base" "$label")
+      done
+      shopt -u nullglob
+      if (( ${#args[@]} == 0 )); then
+        ui_info "Built-in Backgrounds" "No background images found in $bg_dir."
+        return 1
+      fi
+      local chosen
+      chosen=$(ui_menu "Built-in Backgrounds" "Select a built-in Pacal WM background:" "${args[@]}") || return 1
+      [[ -n "$chosen" ]] && bgart="${bg_dir}/${chosen}"
       ;;
     FILE)
       local start_path="${HOME}/"

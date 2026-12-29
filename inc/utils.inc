@@ -121,10 +121,16 @@ begin
   pid := fpFork;
   if pid = 0 then
   begin
-    fpSetSid;
-    fpExecl('/bin/sh', ['-c', cmd]);
-    fpExit(127);
-  end;
+    if fpFork = 0 then
+    begin
+      fpSetSid;
+      fpExecl('/bin/sh', ['-c', cmd]);
+      fpExit(127);
+    end;
+    fpExit(0);
+  end
+  else if pid > 0 then
+    fpWaitPid(pid, nil, 0);
 end;
 
 function RunCapture(const cmd: string): string;

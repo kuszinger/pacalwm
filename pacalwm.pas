@@ -63,6 +63,7 @@ var
   attr: TXWindowAttributes;
   ks: TKeySym;
   supportedAtoms: array[0..3] of TAtom;
+  sa: SigActionRec;
   kc: TKeyCode;
   wmCheckAtom, wmNameAtom, utf8Atom: TAtom;
   wmNameStr: string;
@@ -176,6 +177,8 @@ begin
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_F4), Mod1Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Tab), Mod1Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Tab), Mod1Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Tab), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_Tab), Mod4Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_BackSpace), ControlMask or Mod1Mask, Root, 1, GrabModeAsync, GrabModeAsync);
 
   // Win + P, W, H for top bar menus
@@ -280,6 +283,9 @@ begin
   XMapWindow(Dpy, TopBarWin);
   RedrawTopBar;
 
+  FillChar(sa, SizeOf(sa), 0);
+  sa.sa_Handler := SigActionHandler(SIG_DFL);
+  fpSigAction(SIGCHLD, @sa, nil);
   fpSignal(SIGUSR1, @HandleSIGUSR1);
 
   LastTick := Now;
@@ -982,7 +988,7 @@ begin
               CloseFrame(FocusedIdx)
             else if (ks = XK_q) and ((Ev.xkey.state and (Mod4Mask or ShiftMask)) = (Mod4Mask or ShiftMask)) and (FocusedIdx >= 0) then
               CloseFrame(FocusedIdx)
-            else if (ks = XK_Tab) and ((Ev.xkey.state and Mod1Mask) <> 0) then
+            else if (ks = XK_Tab) and (((Ev.xkey.state and Mod1Mask) <> 0) or ((Ev.xkey.state and Mod4Mask) <> 0)) then
               CycleFocus
             else if ks = XF86XK_AudioRaiseVolume then
             begin

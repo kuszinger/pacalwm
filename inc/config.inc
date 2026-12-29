@@ -54,6 +54,17 @@ begin
       SL.Add('buttoncolor=yellow');
       SL.Add('framecolor=white');
       SL.Add('tilecolor=blue');
+      if (Trim(RunCapture('command -v chafa 2>/dev/null')) <> '') and
+         FileExists('/usr/share/backgrounds/pacalwmbg/pacalwm_bg_dark-mountain-range-silhouette-2.jpg') then
+      begin
+        SL.Add('bgmode=truecolor');
+        SL.Add('bgart=/usr/share/backgrounds/pacalwmbg/pacalwm_bg_dark-mountain-range-silhouette-2.jpg');
+      end
+      else
+      begin
+        SL.Add('bgmode=vga');
+        SL.Add('bgart=none');
+      end;
       SL.SaveToFile(Path);
     finally
       SL.Free;

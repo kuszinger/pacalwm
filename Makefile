@@ -5,6 +5,7 @@ PREFIX ?= /usr
 BINDIR ?= $(PREFIX)/bin
 DATADIR ?= $(PREFIX)/share
 XSESSIONSDIR ?= $(DATADIR)/xsessions
+BGDIR ?= $(DATADIR)/backgrounds/pacalwmbg
 
 FPC ?= fpc
 FPCFLAGS ?= -O2
@@ -31,6 +32,8 @@ install: all
 	install -m 755 session/pacalwm-session $(DESTDIR)$(BINDIR)/pacalwm-session
 	install -d $(DESTDIR)$(XSESSIONSDIR)
 	install -m 644 xsessions/pacalwm.desktop $(DESTDIR)$(XSESSIONSDIR)/pacalwm.desktop
+	install -d $(DESTDIR)$(BGDIR)
+	install -m 644 backgrounds/*.jpg $(DESTDIR)$(BGDIR)/
 
 uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/pacalwm
@@ -39,6 +42,7 @@ uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/pacalabout
 	rm -f $(DESTDIR)$(BINDIR)/pacalwm-session
 	rm -f $(DESTDIR)$(XSESSIONSDIR)/pacalwm.desktop
+	rm -rf $(DESTDIR)$(BGDIR)
 
 clean:
 	rm -f pacalwm *.o
