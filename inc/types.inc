@@ -177,6 +177,7 @@ procedure OpenSubmenu(x, y: Integer; subIdx: Integer); forward;
 procedure BuildXdgMenu; forward;
 procedure FocusFrame(idx: Integer); forward;
 procedure RaiseAlwaysOnTop; forward;
+procedure RestackWindows; forward;
 procedure ResizeFrame(idx, fw, fh: Integer); forward;
 procedure RestoreFrame(idx: Integer); forward;
 procedure ToggleMaximize(idx: Integer); forward;

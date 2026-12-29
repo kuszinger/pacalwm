@@ -213,6 +213,137 @@ begin
   if SubMenuOpen and (SubMenu.Win <> 0) then XRaiseWindow(Dpy, SubMenu.Win);
 end;
 
+procedure RestackWindows;
+// Atomically restacks all visible windows on CurrentDesktop (top-to-bottom):
+//   1) Open menus & TopBarWin
+//   2) AlwaysOnTop (PiP) frames + shadows
+//   3) Normal frames in MRU order: if a frame strictly overlaps a lower frame, its shadow
+//      stays right below it (floating/cascade shadow); otherwise its shadow is deferred below
+//      all frames so touching/tiled neighbors' borders and title bars are never covered.
+type
+  TRectItem = record
+    Idx: Integer;
+    X, Y, W, H: Integer;
+  end;
+var
+  stack, deferredShadows: array of TWindow;
+  normList: array of TRectItem;
+  used: array of Boolean;
+  i, j, k, n, mIdx, tolX, tolY: Integer;
+  attr: TXWindowAttributes;
+  overlapsLower: Boolean;
+
+  procedure PushWin(var arr: array of TWindow; var len: Integer; w: TWindow);
+  begin
+    // Unused helper placeholder; use SetLength directly below
+  end;
+
+  procedure AddStack(w: TWindow);
+  var L: Integer;
+  begin
+    if w = 0 then Exit;
+    L := Length(stack);
+    SetLength(stack, L + 1);
+    stack[L] := w;
+  end;
+
+  procedure AddDeferred(w: TWindow);
+  var L: Integer;
+  begin
+    if w = 0 then Exit;
+    L := Length(deferredShadows);
+    SetLength(deferredShadows, L + 1);
+    deferredShadows[L] := w;
+  end;
+
+  procedure TryAddNorm(idx: Integer);
+  var L: Integer;
+  begin
+    if (idx < 0) or (idx > High(Frames)) then Exit;
+    if used[idx] then Exit;
+    if Frames[idx].Minimized or Frames[idx].AlwaysOnTop or Frames[idx].Sticky then Exit;
+    if Frames[idx].Desktop <> CurrentDesktop then Exit;
+    if XGetWindowAttributes(Dpy, Frames[idx].FrameWin, @attr) = 0 then Exit;
+    used[idx] := True;
+    L := Length(normList);
+    SetLength(normList, L + 1);
+    normList[L].Idx := idx;
+    normList[L].X := attr.x;
+    normList[L].Y := attr.y;
+    normList[L].W := attr.width;
+    normList[L].H := attr.height;
+  end;
+begin
+  SetLength(stack, 0);
+  SetLength(deferredShadows, 0);
+  SetLength(normList, 0);
+  SetLength(used, Length(Frames));
+  for i := 0 to High(used) do used[i] := False;
+
+  if SubMenuOpen then AddStack(SubMenu.Win);
+  if MenuOpen then AddStack(MainMenu.Win);
+  AddStack(TopBarWin);
+
+  // AlwaysOnTop / Sticky (PiP) windows
+  for i := 0 to High(Frames) do
+    if Frames[i].AlwaysOnTop and (not Frames[i].Minimized) and
+       ((Frames[i].Desktop = CurrentDesktop) or Frames[i].Sticky) then
+    begin
+      AddStack(Frames[i].FrameWin);
+      AddStack(Frames[i].ShadowWin);
+    end;
+
+  // Normal windows in MRU order (FocusedIdx first)
+  if (FocusedIdx >= 0) and (FocusedIdx <= High(Frames)) then
+    TryAddNorm(FocusedIdx);
+  for i := 0 to High(MRU) do
+  begin
+    mIdx := FindByClient(MRU[i]);
+    if mIdx >= 0 then TryAddNorm(mIdx);
+  end;
+  for i := 0 to High(Frames) do
+    TryAddNorm(i);
+
+  tolX := CharW div 2;
+  tolY := CharH div 2;
+  n := Length(normList);
+  for i := 0 to n - 1 do
+  begin
+    j := normList[i].Idx;
+    AddStack(Frames[j].FrameWin);
+    overlapsLower := False;
+    for k := i + 1 to n - 1 do
+    begin
+      if (normList[i].X + tolX < normList[k].X + normList[k].W) and
+         (normList[i].X + normList[i].W > normList[k].X + tolX) and
+         (normList[i].Y + tolY < normList[k].Y + normList[k].H) and
+         (normList[i].Y + normList[i].H > normList[k].Y + tolY) then
+      begin
+        overlapsLower := True;
+        Break;
+      end;
+    end;
+    if overlapsLower then
+      AddStack(Frames[j].ShadowWin)
+    else
+      AddDeferred(Frames[j].ShadowWin);
+  end;
+
+  for i := 0 to High(deferredShadows) do
+    AddStack(deferredShadows[i]);
+
+  // Keep minimized desktop tiles below all frames and shadows
+  for i := 0 to High(Frames) do
+    if Frames[i].Minimized and (Frames[i].Desktop = CurrentDesktop) and (Frames[i].TileWin <> 0) then
+      AddStack(Frames[i].TileWin);
+
+  if Length(stack) > 0 then
+  begin
+    XRaiseWindow(Dpy, stack[0]);
+    XRestackWindows(Dpy, @stack[0], Length(stack));
+  end;
+end;
+
 procedure FocusFrame(idx: Integer);
 // Raises the selected window and its shadow, assigns X11 keyboard focus, and promotes it in MRU order.
 // Redraws both the newly focused frame and the previously focused frame to update active borders.
@@ -226,23 +357,13 @@ begin
     RedrawFrame(old);
   if (idx >= 0) and (idx <= High(Frames)) and (not Frames[idx].Minimized) then
   begin
-    if Frames[idx].Fullscreen then
-      XRaiseWindow(Dpy, Frames[idx].FrameWin)
-    else
-    begin
-      XRaiseWindow(Dpy, TopBarWin);
-      wins[0] := TopBarWin;
-      wins[1] := Frames[idx].FrameWin;
-      wins[2] := Frames[idx].ShadowWin;
-      XRestackWindows(Dpy, @wins[0], 3);
-    end;
     XSetInputFocus(Dpy, Frames[idx].Client, RevertToPointerRoot, CurrentTime);
     RedrawFrame(idx);
     UpdateMRU(Frames[idx].Client);
     if (Frames[idx].Desktop >= 1) and (Frames[idx].Desktop <= 9) then
       DesktopLastFocused[Frames[idx].Desktop] := Frames[idx].Client;
     if not Frames[idx].Fullscreen then
-      RaiseAlwaysOnTop;
+      RestackWindows;
   end;
 end;
 
@@ -917,10 +1038,10 @@ begin
     end;
   end;
 
-  halfW := M.W div 2;
-  halfH := availH div 2;
-  thirdW := M.W div 3;
-  quarterW := M.W div 4;
+  halfW := ((M.W div 2) div CharW) * CharW;
+  halfH := ((availH div 2) div CharH) * CharH;
+  thirdW := ((M.W div 3) div CharW) * CharW;
+  quarterW := ((M.W div 4) div CharW) * CharW;
 
   case count of
     1:
@@ -1151,7 +1272,7 @@ begin
   XResizeWindow(Dpy, Frames[FocusedIdx].Client, newW - BORDER_SIDE * 2, newH - TitleH - BORDER_BOTTOM);
   RedrawFrame(FocusedIdx);
   SendConfigureNotify(FocusedIdx);
-  RaiseAlwaysOnTop;
+  RestackWindows;
 end;
 
 function GetWindowPID(win: TWindow): LongInt;
