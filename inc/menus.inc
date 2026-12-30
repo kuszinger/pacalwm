@@ -417,27 +417,27 @@ begin
   // Add Window submenu
   cIdx := GetCatIdx('Window');
   SetLength(CatApps[cIdx], 9);
-  CatApps[cIdx][0].LabelStr := 'Tile';          CatApps[cIdx][0].ShortcutStr := 'Win+E';        CatApps[cIdx][0].Action := maTile;
-  CatApps[cIdx][1].LabelStr := 'Cascade';       CatApps[cIdx][1].ShortcutStr := 'Win+C';        CatApps[cIdx][1].Action := maCascade;
+  CatApps[cIdx][0].LabelStr := Tr('menu.win_tile', 'Tile');          CatApps[cIdx][0].ShortcutStr := 'Win+E';        CatApps[cIdx][0].Action := maTile; // Tile
+  CatApps[cIdx][1].LabelStr := Tr('menu.win_cascade', 'Cascade');       CatApps[cIdx][1].ShortcutStr := 'Win+C';        CatApps[cIdx][1].Action := maCascade; // Cascade
   CatApps[cIdx][2].LabelStr := '------------';  CatApps[cIdx][2].Action := maSep;
-  CatApps[cIdx][3].LabelStr := 'Minimize All';  CatApps[cIdx][3].Action := maMinimizeAll;
-  CatApps[cIdx][4].LabelStr := 'Restore All';   CatApps[cIdx][4].Action := maRestoreAll;
-  CatApps[cIdx][5].LabelStr := 'Move bar to next display'; CatApps[cIdx][5].Action := maMoveBar;
+  CatApps[cIdx][3].LabelStr := Tr('menu.win_min_all', 'Minimize All');  CatApps[cIdx][3].Action := maMinimizeAll; // Minimize All
+  CatApps[cIdx][4].LabelStr := Tr('menu.win_restore_all', 'Restore All');   CatApps[cIdx][4].Action := maRestoreAll; // Restore All
+  CatApps[cIdx][5].LabelStr := Tr('menu.win_move_bar', 'Move bar to next display'); CatApps[cIdx][5].Action := maMoveBar; // Move bar to next display
   CatApps[cIdx][6].LabelStr := '------------';  CatApps[cIdx][6].Action := maSep;
-  CatApps[cIdx][7].LabelStr := 'Settings...';   CatApps[cIdx][7].Action := maSettings;
-  CatApps[cIdx][8].LabelStr := 'Reload config'; CatApps[cIdx][8].Action := maReloadConfig;
+  CatApps[cIdx][7].LabelStr := Tr('menu.settings', 'Settings...');   CatApps[cIdx][7].Action := maSettings; // Settings...
+  CatApps[cIdx][8].LabelStr := Tr('menu.win_reload', 'Reload config'); CatApps[cIdx][8].Action := maReloadConfig; // Reload config
   AssignUniqueHotkeys(CatApps[cIdx]);
 
   // Add Pacal submenu (with Twin/Turbo shortcuts)
   cIdx := GetCatIdx('Pacal');
   SetLength(CatApps[cIdx], 7);
-  CatApps[cIdx][0].LabelStr := 'Terminal';       CatApps[cIdx][0].ShortcutStr := 'Win/Alt+Enter';CatApps[cIdx][0].Action := maTerm;
-  CatApps[cIdx][1].LabelStr := 'Close Window';   CatApps[cIdx][1].ShortcutStr := 'Win+Shift+Q';  CatApps[cIdx][1].Action := maCloseWin;
-  CatApps[cIdx][2].LabelStr := 'Next Window';    CatApps[cIdx][2].ShortcutStr := 'Alt+Tab';      CatApps[cIdx][2].Action := maNextWin;
+  CatApps[cIdx][0].LabelStr := Tr('menu.pacal_term', 'Terminal');       CatApps[cIdx][0].ShortcutStr := 'Win/Alt+Enter';CatApps[cIdx][0].Action := maTerm; // Terminal
+  CatApps[cIdx][1].LabelStr := Tr('menu.pacal_close', 'Close Window');   CatApps[cIdx][1].ShortcutStr := 'Win+Shift+Q';  CatApps[cIdx][1].Action := maCloseWin; // Close Window
+  CatApps[cIdx][2].LabelStr := Tr('menu.win_next', 'Next Window');    CatApps[cIdx][2].ShortcutStr := 'Alt+Tab';      CatApps[cIdx][2].Action := maNextWin; // Next Window
   CatApps[cIdx][3].LabelStr := '------------';   CatApps[cIdx][3].Action := maSep;
-  CatApps[cIdx][4].LabelStr := 'Lock screen';    CatApps[cIdx][4].ShortcutStr := 'Win+L';        CatApps[cIdx][4].Action := maLockScreen;
+  CatApps[cIdx][4].LabelStr := Tr('menu.pacal_lock', 'Lock screen');    CatApps[cIdx][4].ShortcutStr := 'Win+L';        CatApps[cIdx][4].Action := maLockScreen; // Lock screen
   CatApps[cIdx][5].LabelStr := '------------';   CatApps[cIdx][5].Action := maSep;
-  CatApps[cIdx][6].LabelStr := 'Exit PacalWM';   CatApps[cIdx][6].ShortcutStr := 'Ctrl+Alt+BS';  CatApps[cIdx][6].Action := maExit;
+  CatApps[cIdx][6].LabelStr := Tr('menu.pacal_exit', 'Exit PacalWM');   CatApps[cIdx][6].ShortcutStr := 'Ctrl+Alt+BS';  CatApps[cIdx][6].Action := maExit; // Exit PacalWM
   AssignUniqueHotkeys(CatApps[cIdx]);
 end;
 
@@ -604,7 +604,7 @@ begin
     MainMenu.Items[n - 2].SubIdx := 0;
     MainMenu.Items[n - 2].HotkeyPos := 0;
 
-    MainMenu.Items[n - 1].LabelStr := 'Window';
+    MainMenu.Items[n - 1].LabelStr := Tr('bar.window', 'Window'); // Window
     MainMenu.Items[n - 1].CmdStr := '';
     MainMenu.Items[n - 1].ShortcutStr := '';
     MainMenu.Items[n - 1].Action := maSubmenu;

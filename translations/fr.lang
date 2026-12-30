@@ -62,3 +62,7 @@ menu.win_restore_all=Tout restaurer
 menu.win_move_bar=Déplacer la barre vers l'écran suivant
 menu.win_reload=Recharger la configuration
 menu.help_help=Aide...
+menu.pacal_term=Terminal
+menu.pacal_close=Fermer la fenêtre
+menu.pacal_lock=Verrouiller l'écran
+menu.pacal_exit=Quitter PacalWM

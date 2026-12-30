@@ -62,3 +62,7 @@ menu.win_restore_all=Összes visszaállítása
 menu.win_move_bar=Sáv áthelyezése másik kijelzőre
 menu.win_reload=Konfiguráció újratöltése
 menu.help_help=Súgó...
+menu.pacal_term=Terminál
+menu.pacal_close=Ablak bezárása
+menu.pacal_lock=Képernyő zárolása
+menu.pacal_exit=Kilépés a PacalWM-ből

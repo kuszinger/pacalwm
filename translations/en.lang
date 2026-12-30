@@ -62,3 +62,7 @@ menu.win_restore_all=Restore All
 menu.win_move_bar=Move bar to next display
 menu.win_reload=Reload config
 menu.help_help=Help...
+menu.pacal_term=Terminal
+menu.pacal_close=Close Window
+menu.pacal_lock=Lock screen
+menu.pacal_exit=Exit PacalWM
