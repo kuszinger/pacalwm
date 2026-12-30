@@ -67,6 +67,11 @@ var
   kc: TKeyCode;
   wmCheckAtom, wmNameAtom, utf8Atom: TAtom;
   wmNameStr: string;
+  missingCharsets: PPChar;
+  missingCount: cint;
+  defStr: PChar;
+
+function setlocale(category: cint; locale: PChar): PChar; cdecl; external 'c';
 
 procedure HandleSIGUSR1(sig: cint); cdecl;
 begin
@@ -80,6 +85,7 @@ begin
   Randomize;
   SetLength(Frames, 0);
   LoadConfig;
+  LoadTranslations;
 
   Dpy := XOpenDisplay(nil);
   if Dpy = nil then
@@ -138,6 +144,14 @@ begin
   if FontInfo = nil then FontInfo := XLoadQueryFont(Dpy, '9x15');
   if FontInfo = nil then FontInfo := XLoadQueryFont(Dpy, '8x16');
   if FontInfo = nil then FontInfo := XLoadQueryFont(Dpy, 'fixed');
+  setlocale(6, ''); // LC_ALL = 6 on Linux
+  XSetLocaleModifiers('');
+  missingCharsets := nil;
+  missingCount := 0;
+  defStr := nil;
+  FontSet := XCreateFontSet(Dpy, '-*-fixed-medium-r-*-*-18-*-*-*-*-*-*-*,-*-fixed-medium-r-*-*-16-*-*-*-*-*-*-*,*', @missingCharsets, @missingCount, @defStr);
+  if missingCharsets <> nil then
+    XFreeStringList(missingCharsets);
   MainGC := XCreateGC(Dpy, Root, 0, nil);
   MenuGC := XCreateGC(Dpy, Root, 0, nil);
   if FontInfo <> nil then
@@ -695,9 +709,9 @@ begin
                     RedrawTopBar;
                   end;
                 end
-                else if Ev.xbutton.x < 66 then OpenMainMenu(Monitors[GetBarMonIdx].X + 8, Monitors[GetBarMonIdx].Y + CharH)
-                else if (Ev.xbutton.x >= 66) and (Ev.xbutton.x < 138) then OpenWindowMenu(Monitors[GetBarMonIdx].X + 68, Monitors[GetBarMonIdx].Y + CharH)
-                else if (Ev.xbutton.x >= 138) and (Ev.xbutton.x < 196) then OpenHelpMenu(Monitors[GetBarMonIdx].X + 140, Monitors[GetBarMonIdx].Y + CharH)
+                else if Ev.xbutton.x < WinMenuX then OpenMainMenu(Monitors[GetBarMonIdx].X + 8, Monitors[GetBarMonIdx].Y + CharH)
+                else if (Ev.xbutton.x >= WinMenuX) and (Ev.xbutton.x < WinMenuEnd) then OpenWindowMenu(Monitors[GetBarMonIdx].X + WinMenuX, Monitors[GetBarMonIdx].Y + CharH)
+                else if (Ev.xbutton.x >= HelpMenuX) and (Ev.xbutton.x < HelpMenuEnd) then OpenHelpMenu(Monitors[GetBarMonIdx].X + HelpMenuX, Monitors[GetBarMonIdx].Y + CharH)
                 else if (Ev.xbutton.x >= DskX) and (Ev.xbutton.x < DskEnd) then
                 begin
                   for i := 1 to NumDesktops do

@@ -154,11 +154,25 @@ begin
 end;
 
 procedure DrawTextStr(win: TWindow; gc: TGC; x, y: Integer; const s: string);
-// Renders text using XDrawString after validating that the string is non-empty.
+// Renders text using Xutf8DrawString (when FontSet is loaded) or XDrawString after validating that the string is non-empty.
 // Avoids unnecessary X11 protocol requests for blank strings.
 begin
   if s <> '' then
-    XDrawString(Dpy, win, gc, x, y, PChar(s), Length(s));
+  begin
+    if FontSet <> nil then
+      Xutf8DrawString(Dpy, win, FontSet, gc, x, y, PChar(s), Length(s))
+    else
+      XDrawString(Dpy, win, gc, x, y, PChar(s), Length(s));
+  end;
+end;
+
+function GetTextWidth(const s: string): Integer;
+begin
+  if s = '' then Exit(0);
+  if FontSet <> nil then
+    Result := Xutf8TextEscapement(FontSet, PChar(s), Length(s))
+  else
+    Result := Length(s) * CharW;
 end;
 
 function FindByClient(w: TWindow): Integer;

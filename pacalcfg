@@ -353,6 +353,7 @@ while true; do
     "windlaunch"   "$windlaunch" \
     "bgmode"      "$bgmode" \
     "bgart"       "$bgart" \
+    "lang"        "${lang:-auto}" \
     "DEFAULTS"    "Reset to Defaults" \
     "EXIT"        "Exit") || break
 
@@ -379,6 +380,16 @@ while true; do
       v=$(pick_from_list "BG Art Mode (bgmode)" "Choose ASCII/ANSI art mode:" "$bgmode" mono vga truecolor) && [[ -n "$v" ]] && bgmode="$v" && save_config ;;
     bgart)
       pick_bgart && save_config ;;
+    lang)
+      lang_opts=("auto")
+      lang_dir="/usr/share/pacalwm/translations"
+      [[ ! -d "$lang_dir" ]] && lang_dir="$(dirname "$0")/translations"
+      if [[ -d "$lang_dir" ]]; then
+        for lf in "$lang_dir"/*.lang; do
+          [[ -f "$lf" ]] && lang_opts+=("$(basename "$lf" .lang)")
+        done
+      fi
+      v=$(pick_from_list "Language (lang)" "Choose interface language (auto = system locale):" "${lang:-auto}" "${lang_opts[@]}") && [[ -n "$v" ]] && lang="$v" && save_config ;;
     DEFAULTS)
       reset_defaults
       save_config

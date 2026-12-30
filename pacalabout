@@ -83,7 +83,8 @@ Screenshots & Session:
 EOF
 )
 else
-  TITLE=" About Pacal WM v0.94b "
+  TITLE=" $(grep '^about.title=' /usr/share/pacalwm/translations/en.lang 2>/dev/null | cut -d= -f2-) v0.94b "
+  [ "$TITLE" = "  v0.94b " ] && TITLE=" About Pacal WM v0.94b "
   TEXT=$(cat <<EOF
 Pacal WM v0.94b
 Retro X11 Window Manager in Free Pascal

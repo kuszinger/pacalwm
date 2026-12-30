@@ -151,6 +151,15 @@ var
   BgArtMode: string = 'vga';
   BgArtPixmap: TPixmap = 0;
 
+  FontSet: PXOC = nil;
+  LangSetting: string = 'auto';
+  ActiveLang: string = 'en';
+  TrKeys: array of string;
+  TrVals: array of string;
+  WinMenuX: Integer = 66; WinMenuEnd: Integer = 138;
+  HelpMenuX: Integer = 138; HelpMenuEnd: Integer = 196;
+  WinMenuHk: Char = 'W'; HelpMenuHk: Char = 'H';
+
   MainMenu, SubMenu: TPopupMenu;
   MenuOpen: Boolean = False;
   SubMenuOpen: Boolean = False;
@@ -168,6 +177,9 @@ var
 procedure CloseMenus; forward;
 procedure CloseSubmenu; forward;
 procedure RedrawTopBar; forward;
+procedure LoadTranslations; forward;
+function Tr(const key, defVal: string): string; forward;
+function GetTextWidth(const s: string): Integer; forward;
 procedure RedrawPopup(var m: TPopupMenu); forward;
 procedure SpawnCmd(const cmd: string); forward;
 procedure OpenMainMenu(x, y: Integer); forward;

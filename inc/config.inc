@@ -134,12 +134,126 @@ begin
         if (V = 'mono') or (V = 'vga') or (V = 'truecolor') then
           BgArtMode := V;
       end
+      else if K = 'lang' then
+      begin
+        if V <> '' then LangSetting := V else LangSetting := 'auto';
+      end
       else if (Length(K) = 8) and (Copy(K, 1, 7) = 'desktop') and (K[8] in ['1'..'9']) then
         DesktopNames[Ord(K[8]) - Ord('0')] := Copy(RawV, 1, 12);
     end;
   finally
     SL.Free;
   end;
+end;
+
+function Tr(const key, defVal: string): string;
+var
+  i: Integer;
+begin
+  for i := 0 to High(TrKeys) do
+    if TrKeys[i] = key then
+    begin
+      Result := TrVals[i];
+      Exit;
+    end;
+  Result := defVal;
+end;
+
+procedure LoadLangFile(const path: string);
+var
+  SL: TStringList;
+  i, p: Integer;
+  line, k, v: string;
+  found: Boolean;
+  j: Integer;
+begin
+  if not FileExists(path) then Exit;
+  SL := TStringList.Create;
+  try
+    SL.LoadFromFile(path);
+    for i := 0 to SL.Count - 1 do
+    begin
+      line := SL[i];
+      if (Trim(line) = '') or (Trim(line)[1] = '#') then Continue;
+      p := Pos('=', line);
+      if p <= 1 then Continue;
+      k := Trim(Copy(line, 1, p - 1));
+      v := Copy(line, p + 1, Length(line));
+      found := False;
+      for j := 0 to High(TrKeys) do
+        if TrKeys[j] = k then
+        begin
+          TrVals[j] := v;
+          found := True;
+          Break;
+        end;
+      if not found then
+      begin
+        SetLength(TrKeys, Length(TrKeys) + 1);
+        SetLength(TrVals, Length(TrVals) + 1);
+        TrKeys[High(TrKeys)] := k;
+        TrVals[High(TrVals)] := v;
+      end;
+    end;
+  finally
+    SL.Free;
+  end;
+end;
+
+function IsReservedWinKey(c: Char): Boolean;
+begin
+  Result := UpCase(c) in ['P', 'D', 'C', 'E', 'G', 'H', 'V', 'L', 'Q', 'S', '0'..'9'];
+end;
+
+function PickTopMenuHk(const lbl: string; otherHk: Char): Char;
+var
+  c: Char;
+begin
+  Result := #0;
+  if Length(lbl) = 0 then Exit;
+  c := UpCase(lbl[1]);
+  if (c in ['A'..'Z']) and (not IsReservedWinKey(c)) and (c <> otherHk) then
+    Result := c;
+end;
+
+procedure LoadTranslations;
+var
+  loc, baseDir, langDir: string;
+begin
+  SetLength(TrKeys, 0);
+  SetLength(TrVals, 0);
+
+  if (LangSetting = '') or (LangSetting = 'auto') then
+  begin
+    loc := GetEnvironmentVariable('LC_ALL');
+    if loc = '' then loc := GetEnvironmentVariable('LC_MESSAGES');
+    if loc = '' then loc := GetEnvironmentVariable('LANG');
+    if Length(loc) >= 2 then
+      ActiveLang := LowerCase(Copy(loc, 1, 2))
+    else
+      ActiveLang := 'en';
+  end
+  else
+    ActiveLang := LowerCase(LangSetting);
+
+  langDir := '/usr/share/pacalwm/translations';
+  if not DirectoryExists(langDir) then
+  begin
+    baseDir := ExtractFilePath(ParamStr(0)) + 'translations';
+    if DirectoryExists(baseDir) then langDir := baseDir;
+  end;
+
+  LoadLangFile(langDir + '/en.lang');
+  if ActiveLang <> 'en' then
+  begin
+    if FileExists(langDir + '/' + ActiveLang + '.lang') then
+      LoadLangFile(langDir + '/' + ActiveLang + '.lang')
+    else
+      ActiveLang := 'en';
+  end;
+
+  WinMenuHk := PickTopMenuHk(Tr('bar.window', 'Window'), #0); // Window
+  HelpMenuHk := PickTopMenuHk(Tr('bar.help', 'Help'), WinMenuHk); // Help
 end;
 
 procedure SaveBarDisplayConfig;

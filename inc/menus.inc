@@ -184,10 +184,10 @@ begin
       DrawTextStr(buf, MenuGC, 10, ry + 16, txtPre);
 
       XSetForeground(Dpy, MenuGC, hkCol);
-      DrawTextStr(buf, MenuGC, 10 + Length(txtPre) * CharW, ry + 16, txtHk);
+      DrawTextStr(buf, MenuGC, 10 + GetTextWidth(txtPre), ry + 16, txtHk);
 
       XSetForeground(Dpy, MenuGC, fgCol);
-      DrawTextStr(buf, MenuGC, 10 + (Length(txtPre) + 1) * CharW, ry + 16, txtPost);
+      DrawTextStr(buf, MenuGC, 10 + GetTextWidth(txtPre + txtHk), ry + 16, txtPost);
     end
     else
     begin
@@ -350,8 +350,16 @@ begin
               end;
               if (Copy(line, 1, 5) = 'Type=') and (appType = '') then
                 appType := Trim(Copy(line, 6, Length(line)))
+              else if (ActiveLang <> 'en') and (Copy(line, 1, Length('Name[' + ActiveLang + ']=')) = 'Name[' + ActiveLang + ']=') then
+              begin
+                nm := Trim(Copy(line, Length('Name[' + ActiveLang + ']=') + 1, Length(line)));
+                if FontSet = nil then nm := ToAsciiSafe(nm);
+              end
               else if (Copy(line, 1, 5) = 'Name=') and (nm = '') then
-                nm := ToAsciiSafe(Trim(Copy(line, 6, Length(line))))
+              begin
+                nm := Trim(Copy(line, 6, Length(line)));
+                if FontSet = nil then nm := ToAsciiSafe(nm);
+              end
               else if (Copy(line, 1, 5) = 'Exec=') and (ex = '') then
                 ex := StripFieldCodes(Trim(Copy(line, 6, Length(line))))
               else if (Copy(line, 1, 11) = 'Categories=') and (cats = '') then
@@ -490,15 +498,15 @@ begin
   else
     SetLength(MainMenu.Items, baseCount);
 
-  MainMenu.Items[0].LabelStr := 'Tile';          MainMenu.Items[0].ShortcutStr := 'Win+E';      MainMenu.Items[0].Action := maTile;
-  MainMenu.Items[1].LabelStr := 'Cascade';       MainMenu.Items[1].ShortcutStr := 'Win+C';      MainMenu.Items[1].Action := maCascade;
+  MainMenu.Items[0].LabelStr := Tr('menu.win_tile', 'Tile');          MainMenu.Items[0].ShortcutStr := 'Win+E';      MainMenu.Items[0].Action := maTile; // Tile
+  MainMenu.Items[1].LabelStr := Tr('menu.win_cascade', 'Cascade');       MainMenu.Items[1].ShortcutStr := 'Win+C';      MainMenu.Items[1].Action := maCascade; // Cascade
   MainMenu.Items[2].LabelStr := '------------';  MainMenu.Items[2].Action := maSep;
-  MainMenu.Items[3].LabelStr := 'Minimize All';  MainMenu.Items[3].Action := maMinimizeAll;
-  MainMenu.Items[4].LabelStr := 'Restore All';   MainMenu.Items[4].Action := maRestoreAll;
-  MainMenu.Items[5].LabelStr := 'Move bar to next display'; MainMenu.Items[5].Action := maMoveBar;
+  MainMenu.Items[3].LabelStr := Tr('menu.win_min_all', 'Minimize All');  MainMenu.Items[3].Action := maMinimizeAll; // Minimize All
+  MainMenu.Items[4].LabelStr := Tr('menu.win_restore_all', 'Restore All');   MainMenu.Items[4].Action := maRestoreAll; // Restore All
+  MainMenu.Items[5].LabelStr := Tr('menu.win_move_bar', 'Move bar to next display'); MainMenu.Items[5].Action := maMoveBar; // Move bar to next display
   MainMenu.Items[6].LabelStr := '------------';  MainMenu.Items[6].Action := maSep;
-  MainMenu.Items[7].LabelStr := 'Settings...';   MainMenu.Items[7].Action := maSettings;
-  MainMenu.Items[8].LabelStr := 'Reload config'; MainMenu.Items[8].Action := maReloadConfig;
+  MainMenu.Items[7].LabelStr := Tr('menu.settings', 'Settings...');   MainMenu.Items[7].Action := maSettings; // Settings...
+  MainMenu.Items[8].LabelStr := Tr('menu.win_reload', 'Reload config'); MainMenu.Items[8].Action := maReloadConfig; // Reload config
 
   if winCount > 0 then
   begin
@@ -652,10 +660,10 @@ begin
   ActiveMenuTag := 3;
   MainMenu.RowH := 22;
   SetLength(MainMenu.Items, 4);
-  MainMenu.Items[0].LabelStr := 'Help...';               MainMenu.Items[0].ShortcutStr := ''; MainMenu.Items[0].Action := maHelpUrl;
-  MainMenu.Items[1].LabelStr := 'Keyboard shortcuts...'; MainMenu.Items[1].ShortcutStr := ''; MainMenu.Items[1].Action := maShortcuts;
+  MainMenu.Items[0].LabelStr := Tr('menu.help_help', 'Help...');               MainMenu.Items[0].ShortcutStr := ''; MainMenu.Items[0].Action := maHelpUrl; // Help...
+  MainMenu.Items[1].LabelStr := Tr('menu.help_shortcuts', 'Keyboard shortcuts...'); MainMenu.Items[1].ShortcutStr := ''; MainMenu.Items[1].Action := maShortcuts; // Keyboard shortcuts...
   MainMenu.Items[2].LabelStr := '------------';                                                MainMenu.Items[2].Action := maSep;
-  MainMenu.Items[3].LabelStr := 'About...';              MainMenu.Items[3].ShortcutStr := ''; MainMenu.Items[3].Action := maAbout;
+  MainMenu.Items[3].LabelStr := Tr('menu.help_about', 'About...');              MainMenu.Items[3].ShortcutStr := ''; MainMenu.Items[3].Action := maAbout; // About...
   AssignUniqueHotkeys(MainMenu.Items);
   MainMenu.Items[1].HotkeyPos := 1; // [K]eyboard shortcuts...
 
@@ -706,7 +714,7 @@ begin
   try
     sl.Text := outStr;
     SetLength(SubMenu.Items, 2 + sl.Count);
-    SubMenu.Items[0].LabelStr := 'Configure...';
+    SubMenu.Items[0].LabelStr := Tr('net.configure', 'Configure...'); // Configure...
     SubMenu.Items[0].CmdStr := 'alacritty -e nmtui 2>/dev/null || uxterm -e nmtui 2>/dev/null || xterm -e nmtui';
     SubMenu.Items[0].ShortcutStr := '';
     SubMenu.Items[0].Action := maExec;
@@ -722,7 +730,10 @@ begin
 
     for i := 0 to sl.Count - 1 do
     begin
-      SubMenu.Items[2 + i].LabelStr := ToAsciiSafe(sl[i]);
+      if FontSet <> nil then
+        SubMenu.Items[2 + i].LabelStr := sl[i]
+      else
+        SubMenu.Items[2 + i].LabelStr := ToAsciiSafe(sl[i]);
       SubMenu.Items[2 + i].CmdStr := '';
       SubMenu.Items[2 + i].ShortcutStr := '';
       SubMenu.Items[2 + i].Action := maNoop;
@@ -864,8 +875,8 @@ begin
 
   case nextTag of
     1: OpenMainMenu(8, CharH);
-    2: OpenWindowMenu(68, CharH);
-    3: OpenHelpMenu(140, CharH);
+    2: OpenWindowMenu(WinMenuX, CharH);
+    3: OpenHelpMenu(HelpMenuX, CharH);
   end;
 
   if Length(MainMenu.Items) > 0 then

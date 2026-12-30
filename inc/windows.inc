@@ -1420,6 +1420,7 @@ var
   i: Integer;
 begin
   LoadConfig;
+  LoadTranslations;
   DetectMonitors;
   ApplyDesktopBackground;
 

@@ -6,6 +6,7 @@ BINDIR ?= $(PREFIX)/bin
 DATADIR ?= $(PREFIX)/share
 XSESSIONSDIR ?= $(DATADIR)/xsessions
 BGDIR ?= $(DATADIR)/backgrounds/pacalwmbg
+LANGDIR ?= $(DATADIR)/pacalwm/translations
 
 FPC ?= fpc
 FPCFLAGS ?= -O2
@@ -34,6 +35,8 @@ install: all
 	install -m 644 xsessions/pacalwm.desktop $(DESTDIR)$(XSESSIONSDIR)/pacalwm.desktop
 	install -d $(DESTDIR)$(BGDIR)
 	install -m 644 backgrounds/*.jpg $(DESTDIR)$(BGDIR)/
+	install -d $(DESTDIR)$(LANGDIR)
+	install -m 644 translations/*.lang $(DESTDIR)$(LANGDIR)/
 
 uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/pacalwm
@@ -43,6 +46,7 @@ uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/pacalwm-session
 	rm -f $(DESTDIR)$(XSESSIONSDIR)/pacalwm.desktop
 	rm -rf $(DESTDIR)$(BGDIR)
+	rm -rf $(DESTDIR)$(LANGDIR)
 
 clean:
 	rm -f pacalwm *.o
