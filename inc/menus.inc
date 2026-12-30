@@ -112,7 +112,7 @@ procedure RedrawPopup(var m: TPopupMenu);
 // Renders popup menu windows with drop shadows, double borders, yellow hotkeys, cyan hover bars, and right-aligned shortcuts.
 // Truncates long labels with an ellipsis (...) to prevent text from crossing the border.
 var
-  bw, bh, i, ry, hkP, sx, availW, maxChars: Integer;
+  bw, bh, i, ry, hkP, hkX, hkW, sx, availW, maxChars: Integer;
   txtPre, txtHk, txtPost, itemLabel: string;
   fgCol, hkCol, scCol: culong;
   buf: TPixmap;
@@ -183,8 +183,13 @@ begin
       XSetForeground(Dpy, MenuGC, fgCol);
       DrawTextStr(buf, MenuGC, 10, ry + 16, txtPre);
 
+      hkX := 10 + GetTextWidth(txtPre);
+      hkW := GetTextWidth(txtHk);
       XSetForeground(Dpy, MenuGC, hkCol);
-      DrawTextStr(buf, MenuGC, 10 + GetTextWidth(txtPre), ry + 16, txtHk);
+      DrawTextStr(buf, MenuGC, hkX, ry + 16, txtHk);
+      DrawTextStr(buf, MenuGC, hkX + 1, ry + 16, txtHk);
+      if hkW > 0 then
+        XDrawLine(Dpy, buf, MenuGC, hkX, ry + 18, hkX + hkW - 1, ry + 18);
 
       XSetForeground(Dpy, MenuGC, fgCol);
       DrawTextStr(buf, MenuGC, 10 + GetTextWidth(txtPre + txtHk), ry + 16, txtPost);

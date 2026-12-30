@@ -149,7 +149,7 @@ begin
   missingCharsets := nil;
   missingCount := 0;
   defStr := nil;
-  FontSet := XCreateFontSet(Dpy, '-*-fixed-medium-r-*-*-18-*-*-*-*-*-*-*,-*-fixed-medium-r-*-*-16-*-*-*-*-*-*-*,*', @missingCharsets, @missingCount, @defStr);
+  FontSet := XCreateFontSet(Dpy, '-*-fixed-bold-r-*-*-18-*-*-*-*-*-*-*,-*-fixed-medium-r-*-*-20-*-*-*-*-*-*-*,-*-fixed-medium-r-*-*-18-*-*-*-*-*-*-*,-*-fixed-medium-r-*-*-16-*-*-*-*-*-*-*,*', @missingCharsets, @missingCount, @defStr);
   if missingCharsets <> nil then
     XFreeStringList(missingCharsets);
   MainGC := XCreateGC(Dpy, Root, 0, nil);

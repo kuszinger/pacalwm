@@ -88,6 +88,7 @@ desktops="4"
 windlaunch="pacal"
 bgmode="vga"
 bgart="none"
+lang="auto"
 desktop_names=("" "" "" "" "" "" "" "" "" "")
 
 EXTRA_LINES=()
@@ -114,6 +115,7 @@ load_config() {
         windlaunch)  windlaunch="$val" ;;
         bgmode)      bgmode="$val" ;;
         bgart)       bgart="$val" ;;
+        lang)        lang="$val" ;;
         desktop[1-9])
           desktop_names[${key#desktop}]="$val" ;;
         *)           EXTRA_LINES+=("${key}=${val}") ;;
@@ -135,6 +137,7 @@ save_config() {
     echo "windlaunch=${windlaunch}"
     echo "bgmode=${bgmode}"
     echo "bgart=${bgart}"
+    echo "lang=${lang}"
     for i in 1 2 3 4 5 6 7 8 9; do
       if [[ -n "${desktop_names[$i]}" ]]; then
         echo "desktop${i}=${desktop_names[$i]}"
@@ -151,6 +154,7 @@ save_config() {
 
 reset_defaults() {
   charsize="10x22"
+  lang="auto"
   bgcolor="grey"
   wframecolor="blue"
   buttoncolor="yellow"
@@ -160,6 +164,7 @@ reset_defaults() {
   windlaunch="pacal"
   bgmode="vga"
   bgart="none"
+lang="auto"
   desktop_names=("" "" "" "" "" "" "" "" "" "")
 }
 
@@ -268,6 +273,7 @@ pick_bgart() {
   case "$choice" in
     NONE)
       bgart="none"
+lang="auto"
       ;;
     BUILTIN)
       local bg_dir="/usr/share/backgrounds/pacalwmbg"
