@@ -30,8 +30,9 @@ The name is a beloved double entendre:
   - Automatic multi-monitor detection via `xrandr` with per-display tiling and cascading.
   - **Window → Move bar to next display** moves the top Pacalbar between monitors and remembers your preferred display (`bardisplay=` in `~/.pacal.conf`) across restarts.
 - **Window Arrangers & Retro Tiles:**
-  - **Cascade (`Win+C`):** Cascades floating windows on the active display (press again to restore).
-  - **Tile (`Win+E`):** Tiles up to the 4 most recently used windows on the active display (1: maximize, 2: 50/50 split, 3: 2+1, 4: 2×2 grid; press again to restore).
+  - **Cascade (`Win+C`):** Cascades floating windows on the active display.
+  - **Tile (`Win+E`):** Tiles up to the 8 most recently used windows on the active display.
+  - **Layout Undo / Redo (`Win+Z` / `Win+Y`, `Win+Shift+Z` / `Win+Shift+Y`):** Global Undo/Redo on the current desktop (including Z-order and minimized windows), or single-window Undo/Redo for the focused window.
   - **Splits (`Win+H` / `Win+V`):** Toggles a horizontal or vertical split on the focused window for the next opened window — combine with `Win+E` tiling to mimic classic tiling WM layouts.
   - **Desktop Tiles:** Minimized windows become bottom-edge tiles in filtered high-contrast VGA tones.
 - **Application Launcher & Text Rendering:**
@@ -57,7 +58,9 @@ The name is a beloved double entendre:
 | `Alt + Tab` / `Win + Tab` | Cycle window focus on active desktop |
 | `Win + 1..9` / `Win + Shift + 1..9` | Switch to workspace 1..9 / move window to workspace 1..9 |
 | `Win + D` | Open Applications launcher (`pacal` menu or `rofi`, configurable) |
-| `Win + C` / `Win + E` | **Cascade** / **Tile** windows on active display (press again to restore) |
+| `Win + C` / `Win + E` | **Cascade** / **Tile** windows on active display |
+| `Win + Z` / `Win + Y` | **Global Undo / Redo** layout & Z-order on current desktop |
+| `Win + Shift + Z` / `Y` | **Single-window Undo / Redo** for focused window |
 | `Win + G` | **Grow** focused window into surrounding free space (handy for filling a hole after closing a window in a tiled layout) |
 | `Win + H` / `Win + V` | Toggle **Horizontal** / **Vertical** split on focused window for next opened window |
 | `Win + H` / `Win + V` | Split focused window horizontally / vertically on next window launch |

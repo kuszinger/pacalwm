@@ -680,6 +680,7 @@ begin
         Break;
       end;
   end;
+  RecordSingleSnap(idx);
 end;
 
 procedure RestoreFrame(idx: Integer);
@@ -697,6 +698,7 @@ begin
   XMapWindow(Dpy, Frames[idx].ShadowWin);
   XMapWindow(Dpy, Frames[idx].FrameWin);
   FocusFrame(idx);
+  RecordSingleSnap(idx);
 end;
 
 procedure ToggleMaximize(idx: Integer);
@@ -733,6 +735,7 @@ begin
     SendConfigureNotify(idx);
   end;
   RedrawFrame(idx);
+  RecordSingleSnap(idx);
 end;
 
 procedure CloseFrame(idx: Integer);
@@ -818,6 +821,7 @@ begin
 
   // Assign window to destination desktop
   Frames[idx].Desktop := dest;
+  ResetWinHistory(idx);
 
   // Switch to destination desktop (which maps and focuses windows on that desktop)
   SwitchDesktop(dest);
@@ -832,7 +836,6 @@ procedure DoCascade;
 var
   openIdx: array of Integer;
   i, k, count, stepX, stepY, maxStep, w, h, x, y, mIdx, topY, availH: Integer;
-  allRestorable: Boolean;
   attr: TXWindowAttributes;
   M: TMonitor;
 begin
@@ -857,31 +860,6 @@ begin
 
   count := Length(openIdx);
   if count = 0 then Exit;
-
-  // Check if all currently open windows already have saved positions to restore
-  allRestorable := True;
-  for k := 0 to count - 1 do
-  begin
-    if not Frames[openIdx[k]].RestoreSaved then
-    begin
-      allRestorable := False;
-      Break;
-    end;
-  end;
-
-  if allRestorable then
-  begin
-    // Undo cascade: restore previous geometry without disturbing Z-order/focus
-    for k := 0 to count - 1 do
-    begin
-      i := openIdx[k];
-      Frames[i].RestoreSaved := False;
-      XMoveWindow(Dpy, Frames[i].FrameWin, Frames[i].TileSavedX, Frames[i].TileSavedY);
-      XMoveWindow(Dpy, Frames[i].ShadowWin, Frames[i].TileSavedX + CharW, Frames[i].TileSavedY + CharH);
-      ResizeFrame(i, Frames[i].TileSavedW, Frames[i].TileSavedH);
-    end;
-    Exit;
-  end;
 
   // Save current geometry before cascading
   for k := 0 to count - 1 do
@@ -928,6 +906,10 @@ begin
     XRaiseWindow(Dpy, Frames[i].FrameWin);
   end;
   FocusFrame(openIdx[count - 1]);
+  Inc(UndoSeq);
+  for i := 0 to High(Frames) do
+    if Frames[i].Desktop = CurrentDesktop then
+      RecordWinSnap(i, UndoSeq);
 end;
 
 procedure DoTile;
@@ -936,7 +918,7 @@ procedure DoTile;
 var
   targets: array of Integer;
   i, j, count, topY, availH, halfW, halfH, thirdW, quarterW, mIdx: Integer;
-  found, allRestorable: Boolean;
+  found: Boolean;
   attr: TXWindowAttributes;
   M: TMonitor;
 begin
@@ -990,30 +972,6 @@ begin
 
   count := Length(targets);
   if count = 0 then Exit;
-
-  allRestorable := True;
-  for i := 0 to count - 1 do
-  begin
-    if not Frames[targets[i]].RestoreSaved then
-    begin
-      allRestorable := False;
-      Break;
-    end;
-  end;
-
-  if allRestorable then
-  begin
-    for i := 0 to count - 1 do
-    begin
-      j := targets[i];
-      Frames[j].RestoreSaved := False;
-      Frames[j].Maximized := False;
-      XMoveWindow(Dpy, Frames[j].FrameWin, Frames[j].TileSavedX, Frames[j].TileSavedY);
-      XMoveWindow(Dpy, Frames[j].ShadowWin, Frames[j].TileSavedX + CharW, Frames[j].TileSavedY + CharH);
-      ResizeFrame(j, Frames[j].TileSavedW, Frames[j].TileSavedH);
-    end;
-    Exit;
-  end;
 
   for i := 0 to count - 1 do
   begin
@@ -1187,6 +1145,10 @@ begin
         FocusFrame(targets[0]);
       end;
   end;
+  Inc(UndoSeq);
+  for i := 0 to High(Frames) do
+    if Frames[i].Desktop = CurrentDesktop then
+      RecordWinSnap(i, UndoSeq);
 end;
 
 procedure GrowFocusedWindow;
@@ -1358,6 +1320,264 @@ begin
   XFlush(Dpy);
 end;
 
+function MakeGeomSnap(idx: Integer; seq: Int64): TGeomSnap;
+var
+  attr: TXWindowAttributes;
+begin
+  Result.Seq := seq;
+  Result.Minimized := Frames[idx].Minimized;
+  Result.Maximized := Frames[idx].Maximized;
+  if Frames[idx].Minimized then
+  begin
+    Result.X := Frames[idx].SavedX;
+    Result.Y := Frames[idx].SavedY;
+    Result.W := Frames[idx].SavedW;
+    Result.H := Frames[idx].SavedH;
+  end
+  else if XGetWindowAttributes(Dpy, Frames[idx].FrameWin, @attr) <> 0 then
+  begin
+    Result.X := attr.x;
+    Result.Y := attr.y;
+    Result.W := attr.width;
+    Result.H := attr.height;
+  end
+  else
+  begin
+    Result.X := Frames[idx].SavedX;
+    Result.Y := Frames[idx].SavedY;
+    Result.W := Frames[idx].SavedW;
+    Result.H := Frames[idx].SavedH;
+  end;
+end;
+
+procedure SaveZOrderSnap(seq: Int64; desk: Integer);
+var
+  i, idx, len: Integer;
+begin
+  idx := -1;
+  for i := 0 to High(ZOrderHist) do
+    if (ZOrderHist[i].Seq = seq) and (ZOrderHist[i].Desktop = desk) then
+    begin
+      idx := i;
+      Break;
+    end;
+  if idx < 0 then
+  begin
+    len := Length(ZOrderHist);
+    if len >= 100 then
+    begin
+      for i := 0 to len - 2 do
+        ZOrderHist[i] := ZOrderHist[i + 1];
+      idx := len - 1;
+    end
+    else
+    begin
+      SetLength(ZOrderHist, len + 1);
+      idx := len;
+    end;
+  end;
+  ZOrderHist[idx].Seq := seq;
+  ZOrderHist[idx].Desktop := desk;
+  SetLength(ZOrderHist[idx].Order, Length(MRU));
+  for i := 0 to High(MRU) do
+    ZOrderHist[idx].Order[i] := MRU[i];
+end;
+
+procedure RestoreZOrderSnap(seq: Int64; desk: Integer);
+var
+  i, j, bestIdx, fIdx: Integer;
+  bestSeq: Int64;
+  newMRU: array of TWindow;
+  seen: Boolean;
+begin
+  bestIdx := -1;
+  bestSeq := -1;
+  for i := 0 to High(ZOrderHist) do
+    if (ZOrderHist[i].Desktop = desk) and (ZOrderHist[i].Seq <= seq) and (ZOrderHist[i].Seq >= bestSeq) then
+    begin
+      bestSeq := ZOrderHist[i].Seq;
+      bestIdx := i;
+    end;
+  if bestIdx < 0 then Exit;
+
+  SetLength(newMRU, 0);
+  for i := 0 to High(ZOrderHist[bestIdx].Order) do
+  begin
+    fIdx := FindByClient(ZOrderHist[bestIdx].Order[i]);
+    if fIdx >= 0 then
+    begin
+      SetLength(newMRU, Length(newMRU) + 1);
+      newMRU[High(newMRU)] := ZOrderHist[bestIdx].Order[i];
+    end;
+  end;
+  for i := 0 to High(MRU) do
+  begin
+    if FindByClient(MRU[i]) < 0 then Continue;
+    seen := False;
+    for j := 0 to High(newMRU) do
+      if newMRU[j] = MRU[i] then begin seen := True; Break; end;
+    if not seen then
+    begin
+      SetLength(newMRU, Length(newMRU) + 1);
+      newMRU[High(newMRU)] := MRU[i];
+    end;
+  end;
+  MRU := newMRU;
+
+  for i := 0 to High(MRU) do
+  begin
+    fIdx := FindByClient(MRU[i]);
+    if (fIdx >= 0) and (Frames[fIdx].Desktop = CurrentDesktop) and (not Frames[fIdx].Minimized) then
+    begin
+      FocusedIdx := fIdx;
+      Break;
+    end;
+  end;
+  if (FocusedIdx >= 0) and (FocusedIdx <= High(Frames)) then
+    XSetInputFocus(Dpy, Frames[FocusedIdx].Client, RevertToPointerRoot, CurrentTime);
+  for i := 0 to High(Frames) do
+    if (Frames[i].Desktop = CurrentDesktop) and (not Frames[i].Minimized) then
+      RedrawFrame(i);
+end;
+
+procedure ResetWinHistory(idx: Integer);
+begin
+  if (idx < 0) or (idx > High(Frames)) then Exit;
+  SetLength(Frames[idx].Hist, 1);
+  Frames[idx].Hist[0] := MakeGeomSnap(idx, 0);
+  Frames[idx].HistPos := 0;
+  SaveZOrderSnap(0, CurrentDesktop);
+end;
+
+procedure RecordWinSnap(idx: Integer; seq: Int64);
+var
+  s, cur: TGeomSnap;
+  i, len: Integer;
+begin
+  if InUndoRedo or (idx < 0) or (idx > High(Frames)) then Exit;
+  if Length(Frames[idx].Hist) = 0 then
+  begin
+    ResetWinHistory(idx);
+    Exit;
+  end;
+  s := MakeGeomSnap(idx, seq);
+  cur := Frames[idx].Hist[Frames[idx].HistPos];
+  if (s.X = cur.X) and (s.Y = cur.Y) and (s.W = cur.W) and (s.H = cur.H) and
+     (s.Minimized = cur.Minimized) and (s.Maximized = cur.Maximized) then
+    Exit;
+  SetLength(Frames[idx].Hist, Frames[idx].HistPos + 2);
+  Frames[idx].Hist[Frames[idx].HistPos + 1] := s;
+  len := Length(Frames[idx].Hist);
+  if len > 100 then
+  begin
+    for i := 0 to len - 2 do
+      Frames[idx].Hist[i] := Frames[idx].Hist[i + 1];
+    SetLength(Frames[idx].Hist, 100);
+  end;
+  Frames[idx].HistPos := High(Frames[idx].Hist);
+  SaveZOrderSnap(seq, CurrentDesktop);
+end;
+
+procedure RecordSingleSnap(idx: Integer);
+begin
+  if InUndoRedo then Exit;
+  Inc(UndoSeq);
+  RecordWinSnap(idx, UndoSeq);
+end;
+
+procedure ApplyGeomSnap(idx: Integer; const s: TGeomSnap);
+begin
+  if (idx < 0) or (idx > High(Frames)) then Exit;
+  InUndoRedo := True;
+  try
+    if s.Minimized and (not Frames[idx].Minimized) then
+      MinimizeFrame(idx)
+    else if (not s.Minimized) and Frames[idx].Minimized then
+      RestoreFrame(idx);
+
+    Frames[idx].Maximized := s.Maximized;
+    if not Frames[idx].Minimized then
+    begin
+      if (s.W < 40) or (s.H < 40) then Exit;
+      XMoveResizeWindow(Dpy, Frames[idx].FrameWin, s.X, s.Y, s.W, s.H);
+      XMoveResizeWindow(Dpy, Frames[idx].ShadowWin, s.X + CharW, s.Y + CharH, s.W, s.H);
+      ResizeFrame(idx, s.W, s.H);
+      RedrawFrame(idx);
+    end;
+  finally
+    InUndoRedo := False;
+  end;
+end;
+
+procedure DoSingleUndo;
+begin
+  if (FocusedIdx < 0) or (FocusedIdx > High(Frames)) then Exit;
+  if Frames[FocusedIdx].HistPos <= 0 then Exit;
+  Dec(Frames[FocusedIdx].HistPos);
+  ApplyGeomSnap(FocusedIdx, Frames[FocusedIdx].Hist[Frames[FocusedIdx].HistPos]);
+  RestackWindows;
+end;
+
+procedure DoSingleRedo;
+begin
+  if (FocusedIdx < 0) or (FocusedIdx > High(Frames)) then Exit;
+  if Frames[FocusedIdx].HistPos >= High(Frames[FocusedIdx].Hist) then Exit;
+  Inc(Frames[FocusedIdx].HistPos);
+  ApplyGeomSnap(FocusedIdx, Frames[FocusedIdx].Hist[Frames[FocusedIdx].HistPos]);
+  RestackWindows;
+end;
+
+procedure DoGlobalUndo;
+var
+  i: Integer;
+  maxSeq, targetSeq: Int64;
+begin
+  maxSeq := -1;
+  for i := 0 to High(Frames) do
+    if (Frames[i].Desktop = CurrentDesktop) and (Frames[i].HistPos > 0) then
+      if Frames[i].Hist[Frames[i].HistPos].Seq > maxSeq then
+        maxSeq := Frames[i].Hist[Frames[i].HistPos].Seq;
+  if maxSeq < 0 then Exit;
+  for i := 0 to High(Frames) do
+    if (Frames[i].Desktop = CurrentDesktop) and (Frames[i].HistPos > 0) and
+       (Frames[i].Hist[Frames[i].HistPos].Seq = maxSeq) then
+    begin
+      Dec(Frames[i].HistPos);
+      ApplyGeomSnap(i, Frames[i].Hist[Frames[i].HistPos]);
+    end;
+  targetSeq := 0;
+  for i := 0 to High(Frames) do
+    if (Frames[i].Desktop = CurrentDesktop) and (Frames[i].HistPos >= 0) and
+       (Frames[i].Hist[Frames[i].HistPos].Seq > targetSeq) then
+      targetSeq := Frames[i].Hist[Frames[i].HistPos].Seq;
+  RestoreZOrderSnap(targetSeq, CurrentDesktop);
+  LayoutTiles;
+  RestackWindows;
+end;
+
+procedure DoGlobalRedo;
+var
+  i: Integer;
+  minSeq: Int64;
+begin
+  minSeq := High(Int64);
+  for i := 0 to High(Frames) do
+    if (Frames[i].Desktop = CurrentDesktop) and (Frames[i].HistPos < High(Frames[i].Hist)) then
+      if Frames[i].Hist[Frames[i].HistPos + 1].Seq < minSeq then
+        minSeq := Frames[i].Hist[Frames[i].HistPos + 1].Seq;
+  if minSeq = High(Int64) then Exit;
+  for i := 0 to High(Frames) do
+    if (Frames[i].Desktop = CurrentDesktop) and (Frames[i].HistPos < High(Frames[i].Hist)) and
+       (Frames[i].Hist[Frames[i].HistPos + 1].Seq = minSeq) then
+    begin
+      Inc(Frames[i].HistPos);
+      ApplyGeomSnap(i, Frames[i].Hist[Frames[i].HistPos]);
+    end;
+  RestoreZOrderSnap(minSeq, CurrentDesktop);
+  LayoutTiles;
+  RestackWindows;
+end;
+
 procedure DoMinimizeAll;
 // Minimizes all active windows on current desktop to bottom tiles, recording their client IDs for quick restoration.
 var
@@ -1371,10 +1591,19 @@ begin
       SetLength(LastMinAll, Length(LastMinAll) + 1);
       LastMinAll[High(LastMinAll)] := Frames[i].Client;
     end;
+  InUndoRedo := True;
+  try
+    for i := 0 to High(Frames) do
+      if not Frames[i].Minimized and (Frames[i].Desktop = CurrentDesktop) and
+         (not Frames[i].AlwaysOnTop) and (not Frames[i].Sticky) then
+        MinimizeFrame(i);
+  finally
+    InUndoRedo := False;
+  end;
+  Inc(UndoSeq);
   for i := 0 to High(Frames) do
-    if not Frames[i].Minimized and (Frames[i].Desktop = CurrentDesktop) and
-       (not Frames[i].AlwaysOnTop) and (not Frames[i].Sticky) then
-      MinimizeFrame(i);
+    if Frames[i].Desktop = CurrentDesktop then
+      RecordWinSnap(i, UndoSeq);
 end;
 
 procedure DoRestoreAll;
@@ -1384,19 +1613,28 @@ var
   restoredAny: Boolean;
 begin
   restoredAny := False;
-  for i := 0 to High(LastMinAll) do
-  begin
-    j := FindByClient(LastMinAll[i]);
-    if (j >= 0) and Frames[j].Minimized and (Frames[j].Desktop = CurrentDesktop) then
+  InUndoRedo := True;
+  try
+    for i := 0 to High(LastMinAll) do
     begin
-      RestoreFrame(j);
-      restoredAny := True;
+      j := FindByClient(LastMinAll[i]);
+      if (j >= 0) and Frames[j].Minimized and (Frames[j].Desktop = CurrentDesktop) then
+      begin
+        RestoreFrame(j);
+        restoredAny := True;
+      end;
     end;
+    if not restoredAny then
+      for i := 0 to High(Frames) do
+        if Frames[i].Minimized and (Frames[i].Desktop = CurrentDesktop) then
+          RestoreFrame(i);
+  finally
+    InUndoRedo := False;
   end;
-  if not restoredAny then
-    for i := 0 to High(Frames) do
-      if Frames[i].Minimized and (Frames[i].Desktop = CurrentDesktop) then
-        RestoreFrame(i);
+  Inc(UndoSeq);
+  for i := 0 to High(Frames) do
+    if Frames[i].Desktop = CurrentDesktop then
+      RecordWinSnap(i, UndoSeq);
 end;
 
 procedure LaunchSettings;

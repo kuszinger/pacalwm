@@ -66,3 +66,7 @@ menu.pacal_term=Terminál
 menu.pacal_close=Ablak bezárása
 menu.pacal_lock=Képernyő zárolása
 menu.pacal_exit=Kilépés a PacalWM-ből
+shutdown.title=Pacal WM bezárása
+shutdown.waiting=Várakozás az alkalmazások bezárására:
+shutdown.force=Kényszerített bezárás
+shutdown.cancel=Mégse

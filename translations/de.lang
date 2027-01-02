@@ -66,3 +66,7 @@ menu.pacal_term=Terminal
 menu.pacal_close=Fenster schließen
 menu.pacal_lock=Bildschirm sperren
 menu.pacal_exit=PacalWM beenden
+shutdown.title=Pacal WM wird beendet
+shutdown.waiting=Warte auf das Schließen der Anwendungen:
+shutdown.force=Beenden erzwingen
+shutdown.cancel=Abbrechen

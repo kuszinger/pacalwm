@@ -202,7 +202,7 @@ end;
 
 function IsReservedWinKey(c: Char): Boolean;
 begin
-  Result := UpCase(c) in ['P', 'D', 'C', 'E', 'G', 'H', 'V', 'L', 'Q', 'S', '0'..'9'];
+  Result := UpCase(c) in ['P', 'D', 'C', 'E', 'G', 'H', 'V', 'L', 'Q', 'S', 'Z', 'Y', '0'..'9'];
 end;
 
 function PickTopMenuHk(const lbl: string; otherHk: Char): Char;

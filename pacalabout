@@ -60,9 +60,11 @@ Main Menus & Launchers:
   $(fmt_key "Arrows / Enter / Esc") Navigate menus & submenus
 
 Window Arrangement & Tiling:
-  $(fmt_key "Win + C") Cascade windows on active display (toggle)
-  $(fmt_key "Win + E") Tile windows on active display (toggle)
+  $(fmt_key "Win + C") Cascade windows on active display
+  $(fmt_key "Win + E") Tile up to 8 windows on active display
   $(fmt_key "Win + G") Grow focused window into free space (fill hole)
+  $(fmt_key "Win + Z / Win + Y") Global layout Undo / Redo (current desktop + Z-order)
+  $(fmt_key "Win+Shift+Z / Y") Single-window layout Undo / Redo (focused window)
   $(fmt_key "Win + H / Win + V") Arm horizontal / vertical split for next window
   $(fmt_key "Win + Arrows") Move focus directionally
   $(fmt_key "Win + Shift + Arrows") Swap focused window with neighbor

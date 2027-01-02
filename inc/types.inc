@@ -64,6 +64,18 @@ type
     Items: array of TMenuItem;
   end;
 
+  TGeomSnap = record
+    Seq: Int64;
+    X, Y, W, H: Integer;
+    Minimized, Maximized: Boolean;
+  end;
+
+  TZOrderSnap = record
+    Seq: Int64;
+    Desktop: Integer;
+    Order: array of TWindow;
+  end;
+
   TFrame = record // Tracked client window, its Pacal WM frame, drop shadow, and minimized tile
     Client: TWindow;
     FrameWin: TWindow;
@@ -71,6 +83,8 @@ type
     TileWin: TWindow;
     Title: string;
     AppName: string;
+    Hist: array of TGeomSnap;
+    HistPos: Integer;
     Maximized: Boolean;
     Minimized: Boolean;
     SavedX, SavedY, SavedW, SavedH: Integer;
@@ -153,6 +167,9 @@ var
   BgArtPixmap: TPixmap = 0;
 
   FontSet: PXOC = nil;
+  UndoSeq: Int64 = 0;
+  InUndoRedo: Boolean = False;
+  ZOrderHist: array of TZOrderSnap;
   LangSetting: string = 'auto';
   ActiveLang: string = 'en';
   TrKeys: array of string;
@@ -173,6 +190,10 @@ var
   LastClickWin: TWindow = 0;
   ShuttingDown: Boolean = False;
   ShutdownStartTime: TDateTime = 0;
+  ShutdownWin: TWindow = 0;
+  ShutdownWinW: Integer = 520;
+  ShutdownWinH: Integer = 240;
+  ShutdownForceBtnX, ShutdownForceBtnW, ShutdownCancelBtnX, ShutdownCancelBtnW, ShutdownBtnY: Integer;
 
 // Forward declarations
 procedure CloseMenus; forward;
@@ -183,6 +204,17 @@ function Tr(const key, defVal: string): string; forward;
 function GetTextWidth(const s: string): Integer; forward;
 function FetchAppName(client: TWindow): string; forward;
 function TruncateUtf8Width(const s: string; maxW: Integer): string; forward;
+procedure ResetWinHistory(idx: Integer); forward;
+procedure RecordWinSnap(idx: Integer; seq: Int64); forward;
+procedure RecordSingleSnap(idx: Integer); forward;
+procedure DoSingleUndo; forward;
+procedure DoSingleRedo; forward;
+procedure DoGlobalUndo; forward;
+procedure DoGlobalRedo; forward;
+procedure OpenShutdownDialog; forward;
+procedure RedrawShutdownDialog; forward;
+procedure CloseShutdownDialog; forward;
+procedure ForceShutdownWM; forward;
 procedure RedrawPopup(var m: TPopupMenu); forward;
 procedure SpawnCmd(const cmd: string); forward;
 procedure OpenMainMenu(x, y: Integer); forward;

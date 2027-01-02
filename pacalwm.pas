@@ -255,6 +255,14 @@ begin
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_e), Mod4Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_g), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_g), Mod4Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_z), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_z), Mod4Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_z), Mod4Mask or ShiftMask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_z), Mod4Mask or ShiftMask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_y), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_y), Mod4Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_y), Mod4Mask or ShiftMask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_y), Mod4Mask or ShiftMask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
 
   // Win + L (Lock screen)
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_l), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
@@ -502,6 +510,7 @@ begin
                 XMapWindow(Dpy, Frames[idx].Client);
                 SendConfigureNotify(idx);
                 FocusFrame(idx);
+                ResetWinHistory(idx);
               end;
             end;
           end;
@@ -597,7 +606,9 @@ begin
               begin
                 XSync(Dpy, False);
                 Halt(0);
-              end;
+              end
+              else if ShuttingDown and (ShutdownWin <> 0) then
+                RedrawShutdownDialog;
             end;
           end;
         ClientMessage:
@@ -652,7 +663,8 @@ begin
         Expose:
           if Ev.xexpose.count = 0 then
           begin
-            if Ev.xexpose.window = TopBarWin then RedrawTopBar
+            if (ShutdownWin <> 0) and (Ev.xexpose.window = ShutdownWin) then RedrawShutdownDialog
+            else if Ev.xexpose.window = TopBarWin then RedrawTopBar
             else if SubMenuOpen and (Ev.xexpose.window = SubMenu.Win) then RedrawPopup(SubMenu)
             else if MenuOpen and (Ev.xexpose.window = MainMenu.Win) then RedrawPopup(MainMenu)
             else
@@ -727,6 +739,30 @@ begin
               end
             else if SubMenuOpen and (Ev.xbutton.window = SubMenu.Win) then
               HandleMenuClick(SubMenu, Ev.xbutton.y)
+            else if (ShutdownWin <> 0) and (Ev.xbutton.window = ShutdownWin) then
+            begin
+              if (Ev.xbutton.y >= ShutdownBtnY) and (Ev.xbutton.y <= ShutdownBtnY + 24) then
+              begin
+                if (Ev.xbutton.x >= ShutdownForceBtnX) and (Ev.xbutton.x <= ShutdownForceBtnX + ShutdownForceBtnW) then
+                  ForceShutdownWM
+                else if (Ev.xbutton.x >= ShutdownCancelBtnX) and (Ev.xbutton.x <= ShutdownCancelBtnX + ShutdownCancelBtnW) then
+                begin
+                  ShuttingDown := False;
+                  CloseShutdownDialog;
+                end;
+              end
+              else if (Ev.xbutton.y >= 42) and (Ev.xbutton.y < ShutdownBtnY) then
+              begin
+                i := (Ev.xbutton.y - 42) div 22;
+                if (i >= 0) and (i <= High(Frames)) then
+                begin
+                  if Frames[i].Desktop <> CurrentDesktop then
+                    SwitchDesktop(Frames[i].Desktop);
+                  FocusFrame(i);
+                  XRaiseWindow(Dpy, ShutdownWin);
+                end;
+              end;
+            end
             else if MenuOpen and (Ev.xbutton.window = MainMenu.Win) then
               HandleMenuClick(MainMenu, Ev.xbutton.y)
             else
@@ -763,6 +799,7 @@ begin
                         LastClickWin := 0;
                         if DragMode <> 0 then
             begin
+              if DragIdx >= 0 then RecordSingleSnap(DragIdx);
               DragMode := 0;
               RestackWindows;
             end;
@@ -854,6 +891,7 @@ begin
             end;
             if DragMode <> 0 then
             begin
+              if DragIdx >= 0 then RecordSingleSnap(DragIdx);
               DragMode := 0;
               RestackWindows;
             end;
@@ -904,6 +942,14 @@ begin
               DoTile
             else if (ks = XK_g) and ((Ev.xkey.state and Mod4Mask) <> 0) then
               GrowFocusedWindow
+            else if ((ks = XK_z) or (ks = XK_Z)) and ((Ev.xkey.state and Mod4Mask) <> 0) then
+            begin
+              if (Ev.xkey.state and ShiftMask) <> 0 then DoSingleUndo else DoGlobalUndo;
+            end
+            else if ((ks = XK_y) or (ks = XK_Y)) and ((Ev.xkey.state and Mod4Mask) <> 0) then
+            begin
+              if (Ev.xkey.state and ShiftMask) <> 0 then DoSingleRedo else DoGlobalRedo;
+            end
             else if (ks = XK_l) and ((Ev.xkey.state and Mod4Mask) <> 0) then
               LockScreen
             else if (ks = XK_d) and ((Ev.xkey.state and Mod4Mask) <> 0) then
@@ -1045,13 +1091,8 @@ begin
         XSync(Dpy, False);
         Halt(0);
       end
-      else if (Now - ShutdownStartTime) * 86400 >= 30.0 then
-      begin
-        for i := 0 to High(Frames) do
-          XKillClient(Dpy, Frames[i].Client);
-        XSync(Dpy, False);
-        Halt(0);
-      end;
+      else if (ShutdownWin = 0) and ((Now - ShutdownStartTime) * 86400 >= 2.0) then
+        OpenShutdownDialog;
     end;
     fpFD_ZERO(Fds);
     fpFD_SET(ConnectionNumber(Dpy), Fds);

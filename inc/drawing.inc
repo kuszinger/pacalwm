@@ -753,3 +753,116 @@ begin
   XSetWindowBackgroundPixmap(Dpy, Root, BgArtPixmap);
   XClearWindow(Dpy, Root);
 end;
+
+procedure CloseShutdownDialog;
+begin
+  if ShutdownWin <> 0 then
+  begin
+    XDestroyWindow(Dpy, ShutdownWin);
+    ShutdownWin := 0;
+  end;
+end;
+
+procedure ForceShutdownWM;
+var
+  i: Integer;
+begin
+  CloseShutdownDialog;
+  for i := 0 to High(Frames) do
+    XKillClient(Dpy, Frames[i].Client);
+  XSync(Dpy, False);
+  Halt(0);
+end;
+
+procedure OpenShutdownDialog;
+var
+  mIdx, sx, sy, nRows: Integer;
+  M: TMonitor;
+  attrs: TXSetWindowAttributes;
+begin
+  if ShutdownWin <> 0 then Exit;
+  mIdx := GetActiveMonitor;
+  if Length(Monitors) > 0 then M := Monitors[mIdx]
+  else begin M.X := 0; M.Y := 0; M.W := ScrW; M.H := ScrH; end;
+  nRows := Length(Frames);
+  if nRows > 8 then nRows := 8;
+  if nRows < 1 then nRows := 1;
+  ShutdownWinW := 540;
+  ShutdownWinH := 110 + nRows * 22;
+  sx := M.X + (M.W - ShutdownWinW) div 2;
+  sy := M.Y + (M.H - ShutdownWinH) div 2;
+  attrs.override_redirect := 1;
+  attrs.background_pixel := VGA_BLUE;
+  ShutdownWin := XCreateWindow(Dpy, Root, sx, sy, ShutdownWinW, ShutdownWinH, 0,
+    CopyFromParent, InputOutput, nil, CWOverrideRedirect or CWBackPixel, @attrs);
+  XSelectInput(Dpy, ShutdownWin, ExposureMask or ButtonPressMask);
+  XMapWindow(Dpy, ShutdownWin);
+  XRaiseWindow(Dpy, ShutdownWin);
+  RedrawShutdownDialog;
+end;
+
+procedure RedrawShutdownDialog;
+var
+  bw, bh, i, nShow, ry, tx, tw: Integer;
+  buf: TPixmap;
+  ttl, hdr, rowStr, fLbl, cLbl: string;
+begin
+  if ShutdownWin = 0 then Exit;
+  bw := ShutdownWinW - 6;
+  bh := ShutdownWinH - 6;
+  buf := XCreatePixmap(Dpy, ShutdownWin, ShutdownWinW, ShutdownWinH, DefaultDepth(Dpy, ScreenNum));
+  XSetForeground(Dpy, MenuGC, VGA_DARK_GRAY);
+  XFillRectangle(Dpy, buf, MenuGC, 6, bh, bw, 6);
+  XFillRectangle(Dpy, buf, MenuGC, bw, 6, 6, bh);
+  XSetForeground(Dpy, MenuGC, VGA_BLUE);
+  XFillRectangle(Dpy, buf, MenuGC, 0, 0, bw, bh);
+  XSetForeground(Dpy, MenuGC, VGA_WHITE);
+  XDrawRectangle(Dpy, buf, MenuGC, 4, 6, bw - 9, bh - 11);
+  XDrawRectangle(Dpy, buf, MenuGC, 6, 8, bw - 13, bh - 15);
+
+  ttl := ' ' + Tr('shutdown.title', 'Closing Pacal WM') + ' '; // Closing Pacal WM
+  tw := GetTextWidth(ttl);
+  tx := (bw - tw) div 2;
+  XSetForeground(Dpy, MenuGC, VGA_CYAN);
+  XFillRectangle(Dpy, buf, MenuGC, tx, 0, tw, 18);
+  XSetForeground(Dpy, MenuGC, VGA_BLACK);
+  DrawTextStr(buf, MenuGC, tx, 14, ttl);
+
+  hdr := Tr('shutdown.waiting', 'Waiting for applications to close:'); // Waiting for applications to close:
+  XSetForeground(Dpy, MenuGC, VGA_YELLOW);
+  DrawTextStr(buf, MenuGC, 18, 36, hdr);
+
+  nShow := Length(Frames);
+  if nShow > 8 then nShow := 8;
+  XSetForeground(Dpy, MenuGC, VGA_WHITE);
+  for i := 0 to nShow - 1 do
+  begin
+    ry := 58 + i * 22;
+    rowStr := '[' + IntToStr(Frames[i].Desktop) + '] ';
+    if Frames[i].AppName <> '' then rowStr := rowStr + Frames[i].AppName + ': ';
+    rowStr := rowStr + Frames[i].Title;
+    rowStr := TruncateUtf8Width(rowStr, bw - 36);
+    DrawTextStr(buf, MenuGC, 22, ry, rowStr);
+  end;
+
+  ShutdownBtnY := bh - 34;
+  fLbl := ' [ ' + Tr('shutdown.force', 'Force Close') + ' ] '; // Force Close
+  cLbl := ' [ ' + Tr('shutdown.cancel', 'Cancel') + ' ] '; // Cancel
+  ShutdownForceBtnW := GetTextWidth(fLbl) + 8;
+  ShutdownCancelBtnW := GetTextWidth(cLbl) + 8;
+  ShutdownForceBtnX := (bw - (ShutdownForceBtnW + 16 + ShutdownCancelBtnW)) div 2;
+  ShutdownCancelBtnX := ShutdownForceBtnX + ShutdownForceBtnW + 16;
+
+  XSetForeground(Dpy, MenuGC, VGA_RED);
+  XFillRectangle(Dpy, buf, MenuGC, ShutdownForceBtnX, ShutdownBtnY, ShutdownForceBtnW, 24);
+  XSetForeground(Dpy, MenuGC, VGA_WHITE);
+  DrawTextStr(buf, MenuGC, ShutdownForceBtnX + 4, ShutdownBtnY + 17, fLbl);
+
+  XSetForeground(Dpy, MenuGC, VGA_GRAY);
+  XFillRectangle(Dpy, buf, MenuGC, ShutdownCancelBtnX, ShutdownBtnY, ShutdownCancelBtnW, 24);
+  XSetForeground(Dpy, MenuGC, VGA_BLACK);
+  DrawTextStr(buf, MenuGC, ShutdownCancelBtnX + 4, ShutdownBtnY + 17, cLbl);
+
+  XCopyArea(Dpy, buf, ShutdownWin, MenuGC, 0, 0, ShutdownWinW, ShutdownWinH, 0, 0);
+  XFreePixmap(Dpy, buf);
+end;
