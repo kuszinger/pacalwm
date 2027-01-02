@@ -1,4 +1,4 @@
-# Pacal WM v0.95dev
+# Pacal WM v0.96dev
 
 ![Pacal WM Desktop with ASCII/ANSI Art Background](screenshots/pacalwm_ansi_v095b.png)
 
