@@ -1,6 +1,6 @@
 # Pacal WM v0.95dev
 
-![Pacal WM Desktop with ASCII/ANSI Art Background](screenshots/pacalwm_ansi.png)
+![Pacal WM Desktop with ASCII/ANSI Art Background](screenshots/pacalwm_ansi_v095b.png)
 
 **Pacal WM** is a lightweight, retro X11 window manager written in Free Pascal. It pays homage to the legendary Borland Turbo Pascal 7.0 / Turbo Vision text-mode desktop environments and early PC text-mode windowing systems under DOS. Rather than confining retro aesthetics to a terminal emulator, Pacal WM brings authentic 16-color VGA palettes, character-cell-aligned geometry, double-line window frames, text-mode drop shadows, desktop icon tiles for minimized applications, and keyboard-hotkey-driven menus directly to X11.
 
@@ -61,6 +61,7 @@ The name is a beloved double entendre:
 | `Win + C` / `Win + E` | **Cascade** / **Tile** windows on active display |
 | `Win + Z` / `Win + Y` | **Global Undo / Redo** layout & Z-order on current desktop |
 | `Win + Shift + Z` / `Y` | **Single-window Undo / Redo** for focused window |
+| `Win + Left-Click` | **Drag** any window (framed or frameless) from anywhere inside |
 | `Win + G` | **Grow** focused window into surrounding free space (handy for filling a hole after closing a window in a tiled layout) |
 | `Win + H` / `Win + V` | Toggle **Horizontal** / **Vertical** split on focused window for next opened window |
 | `Win + H` / `Win + V` | Split focused window horizontally / vertically on next window launch |

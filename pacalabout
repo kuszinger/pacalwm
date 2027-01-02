@@ -65,6 +65,7 @@ Window Arrangement & Tiling:
   $(fmt_key "Win + G") Grow focused window into free space (fill hole)
   $(fmt_key "Win + Z / Win + Y") Global layout Undo / Redo (current desktop + Z-order)
   $(fmt_key "Win+Shift+Z / Y") Single-window layout Undo / Redo (focused window)
+  $(fmt_key "Win + Left-Click") Drag any window (framed or frameless) from anywhere inside
   $(fmt_key "Win + H / Win + V") Arm horizontal / vertical split for next window
   $(fmt_key "Win + Arrows") Move focus directionally
   $(fmt_key "Win + Shift + Arrows") Swap focused window with neighbor

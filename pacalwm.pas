@@ -263,6 +263,8 @@ begin
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_y), Mod4Mask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_y), Mod4Mask or ShiftMask, Root, 1, GrabModeAsync, GrabModeAsync);
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_y), Mod4Mask or ShiftMask or Mod2Mask, Root, 1, GrabModeAsync, GrabModeAsync);
+  XGrabButton(Dpy, Button1, Mod4Mask, Root, 1, ButtonPressMask or ButtonReleaseMask or PointerMotionMask, GrabModeAsync, GrabModeAsync, None, None);
+  XGrabButton(Dpy, Button1, Mod4Mask or Mod2Mask, Root, 1, ButtonPressMask or ButtonReleaseMask or PointerMotionMask, GrabModeAsync, GrabModeAsync, None, None);
 
   // Win + L (Lock screen)
   XGrabKey(Dpy, XKeysymToKeycode(Dpy, XK_l), Mod4Mask, Root, 1, GrabModeAsync, GrabModeAsync);
@@ -328,7 +330,16 @@ begin
             begin
               XGetWindowAttributes(Dpy, Ev.xmaprequest.window, @attr);
               if (attr.override_redirect <> 0) or IsTransientOrPopup(Ev.xmaprequest.window) then
-                XMapWindow(Dpy, Ev.xmaprequest.window)
+              begin
+                if (attr.override_redirect = 0) and (attr.x = 0) and (attr.y = 0) and (attr.width > 1) and (attr.height > 1) then
+                begin
+                  mIdx := GetActiveMonitor;
+                  if Length(Monitors) > 0 then M := Monitors[mIdx]
+                  else begin M.X := 0; M.Y := 0; M.W := ScrW; M.H := ScrH; end;
+                  XMoveWindow(Dpy, Ev.xmaprequest.window, M.X + (M.W - attr.width) div 2, M.Y + (M.H - attr.height) div 2);
+                end;
+                XMapWindow(Dpy, Ev.xmaprequest.window);
+              end
               else
               begin
                 idx := Length(Frames);
@@ -763,6 +774,36 @@ begin
                 end;
               end;
             end
+            else if (Ev.xbutton.window = Root) and ((Ev.xbutton.state and Mod4Mask) <> 0) and (Ev.xbutton.button = Button1) and
+                    (Ev.xbutton.subwindow <> None) and (Ev.xbutton.subwindow <> TopBarWin) then
+            begin
+              idx := FindByFrame(Ev.xbutton.subwindow);
+              if idx < 0 then idx := FindByClient(Ev.xbutton.subwindow);
+              if idx >= 0 then
+              begin
+                FocusFrame(idx);
+                if (not Frames[idx].Maximized) and (XGetWindowAttributes(Dpy, Frames[idx].FrameWin, @attr) <> 0) then
+                begin
+                  DragMode := 1;
+                  DragIdx := idx;
+                  DragUnmanagedWin := 0;
+                  DragStartX := Ev.xbutton.x_root;
+                  DragStartY := Ev.xbutton.y_root;
+                  DragOrigX := attr.x;
+                  DragOrigY := attr.y;
+                end;
+              end
+              else if XGetWindowAttributes(Dpy, Ev.xbutton.subwindow, @attr) <> 0 then
+              begin
+                DragMode := 3;
+                DragIdx := -1;
+                DragUnmanagedWin := Ev.xbutton.subwindow;
+                DragStartX := Ev.xbutton.x_root;
+                DragStartY := Ev.xbutton.y_root;
+                DragOrigX := attr.x;
+                DragOrigY := attr.y;
+              end;
+            end
             else if MenuOpen and (Ev.xbutton.window = MainMenu.Win) then
               HandleMenuClick(MainMenu, Ev.xbutton.y)
             else
@@ -801,6 +842,7 @@ begin
             begin
               if DragIdx >= 0 then RecordSingleSnap(DragIdx);
               DragMode := 0;
+              DragUnmanagedWin := 0;
               RestackWindows;
             end;
                         ToggleMaximize(idx);
@@ -846,6 +888,10 @@ begin
                   OpenSubmenu(MainMenu.X + MainMenu.W - 8, MainMenu.Y + 8 + idx * MainMenu.RowH, MainMenu.Items[idx].SubIdx);
               end;
             end
+            else if (DragMode = 3) and (DragUnmanagedWin <> 0) then
+              XMoveWindow(Dpy, DragUnmanagedWin,
+                DragOrigX + (Ev.xmotion.x_root - DragStartX),
+                DragOrigY + (Ev.xmotion.y_root - DragStartY))
             else if (DragMode > 0) and (DragIdx >= 0) and (DragIdx <= High(Frames)) then
             begin
               dx := Ev.xmotion.x_root - DragStartX;
@@ -893,6 +939,7 @@ begin
             begin
               if DragIdx >= 0 then RecordSingleSnap(DragIdx);
               DragMode := 0;
+              DragUnmanagedWin := 0;
               RestackWindows;
             end;
           end;

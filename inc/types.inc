@@ -158,6 +158,7 @@ var
 
   DragMode: Integer = 0; // 0=none, 1=move, 2=resize
   DragIdx: Integer = -1;
+  DragUnmanagedWin: TWindow = 0;
   DragStartX, DragStartY, DragOrigX, DragOrigY: Integer;
 
   Monitors: array of TMonitor;
