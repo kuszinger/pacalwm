@@ -86,10 +86,10 @@ Screenshots & Session:
 EOF
 )
 else
-  TITLE=" $(grep '^about.title=' /usr/share/pacalwm/translations/en.lang 2>/dev/null | cut -d= -f2-) v0.94b "
-  [ "$TITLE" = "  v0.94b " ] && TITLE=" About Pacal WM v0.94b "
+  TITLE=" $(grep '^about.title=' /usr/share/pacalwm/translations/en.lang 2>/dev/null | cut -d= -f2-) v0.95b "
+  [ "$TITLE" = "  v0.95b " ] && TITLE=" About Pacal WM v0.95b "
   TEXT=$(cat <<EOF
-Pacal WM v0.94b
+Pacal WM v0.95b
 Retro X11 Window Manager in Free Pascal
 Inspired by Borland Turbo Pascal 7.0 / Turbo Vision
 
