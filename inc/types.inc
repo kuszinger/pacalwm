@@ -70,6 +70,7 @@ type
     ShadowWin: TWindow;
     TileWin: TWindow;
     Title: string;
+    AppName: string;
     Maximized: Boolean;
     Minimized: Boolean;
     SavedX, SavedY, SavedW, SavedH: Integer;
@@ -180,6 +181,8 @@ procedure RedrawTopBar; forward;
 procedure LoadTranslations; forward;
 function Tr(const key, defVal: string): string; forward;
 function GetTextWidth(const s: string): Integer; forward;
+function FetchAppName(client: TWindow): string; forward;
+function TruncateUtf8Width(const s: string; maxW: Integer): string; forward;
 procedure RedrawPopup(var m: TPopupMenu); forward;
 procedure SpawnCmd(const cmd: string); forward;
 procedure OpenMainMenu(x, y: Integer); forward;

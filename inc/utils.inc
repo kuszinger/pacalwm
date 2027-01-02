@@ -362,17 +362,66 @@ begin
   if (XGetWindowProperty(Dpy, client, netName, 0, 256, False, utf8Atom,
         @actualType, @actualFormat, @nitems, @bytesAfter, @prop) = Success) and (prop <> nil) then
   begin
-    if nitems > 0 then Result := ToAsciiSafe(StrPas(prop));
+    if nitems > 0 then
+    begin
+      if FontSet <> nil then Result := StrPas(prop)
+      else Result := ToAsciiSafe(StrPas(prop));
+    end;
     XFree(prop);
     if Result <> '' then Exit;
   end;
   wmName := nil;
   if (XFetchName(Dpy, client, @wmName) <> 0) and (wmName <> nil) then
   begin
-    Result := ToAsciiSafe(StrPas(wmName));
+    if FontSet <> nil then Result := StrPas(wmName)
+    else Result := ToAsciiSafe(StrPas(wmName));
     XFree(wmName);
   end;
   if Result = '' then Result := 'Untitled';
+end;
+
+function FetchAppName(client: TWindow): string;
+var
+  ch: TXClassHint;
+begin
+  Result := '';
+  ch.res_name := nil;
+  ch.res_class := nil;
+  if XGetClassHint(Dpy, client, @ch) <> 0 then
+  begin
+    if ch.res_class <> nil then Result := Trim(StrPas(ch.res_class))
+    else if ch.res_name <> nil then Result := Trim(StrPas(ch.res_name));
+    if ch.res_name <> nil then XFree(ch.res_name);
+    if ch.res_class <> nil then XFree(ch.res_class);
+  end;
+  if (Length(Result) > 0) and (Result[1] in ['a'..'z']) then
+    Result[1] := UpCase(Result[1]);
+end;
+
+function TruncateUtf8Width(const s: string; maxW: Integer): string;
+var
+  n: Integer;
+begin
+  if (s = '') or (maxW <= 0) or (GetTextWidth(s) <= maxW) then
+  begin
+    Result := s;
+    Exit;
+  end;
+  Result := s;
+  n := Length(Result);
+  while n > 0 do
+  begin
+    Dec(n);
+    while (n > 0) and ((Ord(Result[n + 1]) and $C0) = $80) do
+      Dec(n);
+    if n = 0 then Break;
+    if GetTextWidth(Copy(Result, 1, n) + '...') <= maxW then
+    begin
+      Result := Copy(Result, 1, n) + '...';
+      Exit;
+    end;
+  end;
+  Result := '...';
 end;
 
 procedure VolumeStepUp;

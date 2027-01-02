@@ -527,7 +527,10 @@ begin
       curIdx := baseCount + 1 + i;
       wDesk := Frames[i].Desktop;
       deskTag := '[' + IntToStr(wDesk) + '] ';
-      wTitle := Copy(Frames[i].Title, 1, 28);
+      wTitle := Frames[i].Title;
+      if Frames[i].AppName <> '' then
+        wTitle := Frames[i].AppName + ': ' + wTitle;
+      wTitle := TruncateUtf8Width(wTitle, 380);
       if Frames[i].Minimized then
         wTitle := wTitle + ' (min)';
 

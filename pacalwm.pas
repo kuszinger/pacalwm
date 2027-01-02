@@ -327,6 +327,7 @@ begin
                 SetLength(Frames, idx + 1);
                 Frames[idx].Client := Ev.xmaprequest.window;
                 Frames[idx].Title := FetchTitle(Frames[idx].Client);
+                if Frames[idx].AppName = '' then Frames[idx].AppName := FetchAppName(Frames[idx].Client);
                 Frames[idx].Maximized := False;
                 Frames[idx].Minimized := False;
                 Frames[idx].SavedX := 0;
@@ -671,6 +672,7 @@ begin
             if idx >= 0 then
             begin
               Frames[idx].Title := FetchTitle(Frames[idx].Client);
+                if Frames[idx].AppName = '' then Frames[idx].AppName := FetchAppName(Frames[idx].Client);
               RedrawFrame(idx);
               if Frames[idx].TileWin <> 0 then RedrawTile(idx);
             end;

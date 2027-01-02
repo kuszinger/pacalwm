@@ -7,10 +7,10 @@ procedure RedrawFrame(idx: Integer);
 // Top border lines align through the vertical center of the titlebar character cell, matching DOS text-mode frames.
 var
   attr: TXWindowAttributes;
-  fw, fh, minX, maxX, tx, textW, topY1, topY2, rightBtnEnd: Integer;
+  fw, fh, minX, maxX, tx, textW, availW, topY1, topY2, rightBtnEnd: Integer;
   focused: Boolean;
   bg, fg, btnFg: culong;
-  lbl, sym: string;
+  lbl, sym, titleStr: string;
 
   procedure DrawHLine(x1, x2: Integer);
   begin
@@ -58,9 +58,14 @@ begin
   maxX := fw - 38;
   rightBtnEnd := maxX + 28;
 
-  lbl := ' ' + Copy(Frames[idx].Title, 1, 34) + ' ';
-  textW := Length(lbl) * FontW;
-  tx := (fw - textW) div 2;
+  availW := (minX - 16) - (38 + 16);
+  if availW < 20 then availW := 20;
+  titleStr := Frames[idx].Title;
+  if (Frames[idx].AppName <> '') and (fw >= 480) and (Pos(LowerCase(Frames[idx].AppName), LowerCase(titleStr)) = 0) then
+    titleStr := Frames[idx].AppName + ': ' + titleStr;
+  lbl := ' ' + TruncateUtf8Width(titleStr, availW - GetTextWidth('  ')) + ' ';
+  textW := GetTextWidth(lbl);
+  tx := 38 + ((minX - 38) - textW) div 2;
   if tx < 42 then tx := 42;
   if tx + textW > minX - 4 then tx := minX - textW - 4;
 
@@ -106,11 +111,21 @@ begin
   if Frames[idx].Maximized then sym := '=' else sym := '^';
   DrawTextStr(Frames[idx].FrameWin, MainGC, maxX + 9, 15, sym);
 
-  // Centered title
-  XSetForeground(Dpy, MainGC, bg);
-  XFillRectangle(Dpy, Frames[idx].FrameWin, MainGC, tx, 0, textW, TitleH);
-  XSetForeground(Dpy, MainGC, fg);
-  DrawTextStr(Frames[idx].FrameWin, MainGC, tx, 15, lbl);
+  // Centered title (NC cyan inverse when focused)
+  if focused then
+  begin
+    XSetForeground(Dpy, MainGC, VGA_CYAN);
+    XFillRectangle(Dpy, Frames[idx].FrameWin, MainGC, tx, 0, textW, TitleH);
+    XSetForeground(Dpy, MainGC, VGA_BLACK);
+    DrawTextStr(Frames[idx].FrameWin, MainGC, tx, 15, lbl);
+  end
+  else
+  begin
+    XSetForeground(Dpy, MainGC, bg);
+    XFillRectangle(Dpy, Frames[idx].FrameWin, MainGC, tx, 0, textW, TitleH);
+    XSetForeground(Dpy, MainGC, fg);
+    DrawTextStr(Frames[idx].FrameWin, MainGC, tx, 15, lbl);
+  end;
 end;
 
 procedure RedrawTile(idx: Integer);
